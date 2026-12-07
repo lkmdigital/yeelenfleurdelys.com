@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Web\Host;
 use App\Support\InternalApi;
 use Illuminate\Http\Request;
 
-/** Paramètres du compte gérant : coordonnées, banque, mot de passe, notifications, double authentification. */
+/** Paramètres du compte gérant : coordonnées, mot de passe, notifications, double authentification. */
 class SettingsController extends HostController
 {
     public function index()
@@ -32,11 +32,6 @@ class SettingsController extends HostController
             'address_line1' => 'nullable|string|max:255',
             'city' => 'nullable|string|max:100',
             'country' => 'nullable|string|max:100',
-            'rccm' => 'nullable|string|max:255',
-            'tax_account_number' => 'nullable|string|max:255',
-            'bank_name' => 'nullable|string|max:255',
-            'bank_account_holder' => 'nullable|string|max:255',
-            'bank_account_number' => 'nullable|string|max:255',
         ], ['whatsapp.regex' => 'Le numéro WhatsApp ne doit contenir que des chiffres.']);
 
         $res = InternalApi::post('host/profile', array_filter($data, fn ($v) => $v !== null));
@@ -57,8 +52,6 @@ class SettingsController extends HostController
     {
         $res = InternalApi::put('me/profile', [
             'notif_email' => $request->boolean('notif_email'),
-            'notif_whatsapp' => $request->boolean('notif_whatsapp'),
-            'notif_sms' => $request->boolean('notif_sms'),
         ]);
         return $res->failBack() ?? back()->with('success', 'Préférences de notification enregistrées.');
     }

@@ -67,7 +67,7 @@ class WebPagesTest extends TestCase
         $this->actingAs($user);
         foreach ([
             'client.dashboard', 'client.reservations', 'client.trips', 'client.inbox', 'client.favorites',
-            'client.programme', 'client.payments', 'client.credits', 'client.reviews', 'client.documents',
+            'client.payments', 'client.reviews', 'client.documents',
             'client.notifications', 'client.profile', 'client.settings', 'client.help',
         ] as $name) {
             $this->get(route($name))->assertOk()->assertSee(e($user->name), false);
@@ -97,8 +97,8 @@ class WebPagesTest extends TestCase
 
         foreach ([
             'host.dashboard', 'host.property', 'host.rooms', 'host.rooms.create', 'host.calendar', 'host.reservations',
-            'host.requests', 'host.clients', 'host.inbox', 'host.reviews', 'host.promotions', 'host.finances',
-            'host.stats', 'host.programme', 'host.staff', 'host.settings',
+            'host.requests', 'host.clients', 'host.inbox', 'host.reviews', 'host.finances',
+            'host.stats', 'host.staff', 'host.settings',
         ] as $name) {
             $this->get(route($name))->assertOk()->assertSee('Hôtel Fleur de Lys');
         }
@@ -121,13 +121,6 @@ class WebPagesTest extends TestCase
         ])->assertRedirect(route('host.rooms'))->assertSessionHas('success');
         $this->assertSame('Chambre double confort', $room->fresh()->name);
         $this->assertEquals(30000, (float) $room->fresh()->price_per_night);
-
-        $this->from(route('host.promotions'))->post(route('host.promotions.store'), [
-            'discount_type' => 'percent', 'discount_percent' => 15,
-            'start_date' => now()->addDay()->toDateString(), 'end_date' => now()->addDays(10)->toDateString(),
-            'description' => 'Offre de lancement',
-        ])->assertRedirect(route('host.promotions'))->assertSessionHas('success');
-        $this->assertDatabaseHas('promotions', ['accommodation_id' => $this->fdl->id, 'description' => 'Offre de lancement']);
     }
 
     public function test_admin_pages_render(): void
@@ -139,12 +132,12 @@ class WebPagesTest extends TestCase
 
         foreach ([
             'admin.dashboard', 'admin.analytics', 'admin.accommodations', 'admin.accommodations.create', 'admin.hosts',
-            'admin.users', 'admin.users.create', 'admin.reservations', 'admin.reviews', 'admin.promotions', 'admin.programme',
+            'admin.users', 'admin.users.create', 'admin.reservations', 'admin.reviews',
             'admin.legal', 'admin.activity', 'admin.accounting', 'admin.payments', 'admin.settings',
         ] as $name) {
             $this->get(route($name))->assertOk();
         }
-        foreach (['facturation', 'paiements', 'fidelite'] as $tab) {
+        foreach (['facturation', 'paiements'] as $tab) {
             $this->get(route('admin.settings', $tab))->assertOk();
         }
         $this->get(route('admin.dashboard'))->assertSee('Hôtel Fleur de Lys')->assertSee('Résidences Yeelen');

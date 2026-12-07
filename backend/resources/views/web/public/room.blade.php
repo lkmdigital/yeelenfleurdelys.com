@@ -99,13 +99,7 @@
                         {{-- Prix --}}
                         <div class="mt-4 border-t border-gray-200 pt-4 text-sm dark:border-gray-800" x-show="quote" x-cloak>
                             <p class="flex justify-between gap-2"><span x-text="quote && (fcfa(quote.effective_price_per_night) + ' × ' + quote.nights + (quote.nights > 1 ? ' nuits' : ' nuit') + (rooms > 1 ? ' × ' + rooms + ' chambres' : ''))"></span><span class="tabular-nums" x-text="quote && fcfa(quote.effective_price_per_night * quote.nights * rooms)"></span></p>
-                            <template x-if="quote && quote.long_stay_discount">
-                                <p class="mt-1 flex justify-between gap-2 text-green-700"><span x-text="quote.long_stay_discount.label"></span><span class="tabular-nums" x-text="'− ' + fcfa(quote.long_stay_discount.discount_amount)"></span></p>
-                            </template>
                             <p class="mt-2 flex justify-between gap-2 border-t border-gray-200 pt-2 text-base font-bold dark:border-gray-800"><span>Total</span><span class="tabular-nums" x-text="quote && fcfa(quote.total)"></span></p>
-                            <template x-if="quote && quote.payment_options && quote.payment_options.options && quote.payment_options.options.full && quote.payment_options.options.full.discount_percent">
-                                <p class="mt-2 rounded-lg bg-green-50 px-3 py-2 text-green-800" x-text="'Payez tout en ligne : −' + quote.payment_options.options.full.discount_percent + ' % (' + fcfa(quote.payment_options.options.full.amount) + ')'"></p>
-                            </template>
                             <p class="mt-2 flex gap-2 text-gray-600 dark:text-gray-400" x-show="quote && quote.cancellation_policy_hours > 0"><x-icon name="calendar-x" class="mt-0.5 h-4 w-4 shrink-0" /> <span x-text="quote && ('Annulation gratuite jusqu’à ' + quote.cancellation_policy_hours + ' h avant l’arrivée.')"></span></p>
                         </div>
                         <p class="mt-4 text-sm text-gray-500" x-show="loadingQuote" x-cloak>Calcul du prix…</p>

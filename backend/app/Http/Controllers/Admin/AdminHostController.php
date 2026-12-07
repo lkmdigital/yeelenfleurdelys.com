@@ -4,10 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use App\Models\HostValidationHistory;
 use App\Models\AdminNote;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Controller pour la gestion des hôtes par les admins
@@ -20,7 +18,7 @@ class AdminHostController extends Controller
     public function index(Request $request)
     {
         $query = User::where('role', 'host')
-            ->with(['roles', 'accommodations', 'hostValidationHistory.validator']);
+            ->with(['roles', 'accommodations']);
 
         // Filtres
         if ($request->has('search')) {
@@ -45,11 +43,6 @@ class AdminHostController extends Controller
         $perPage = $request->get('per_page', 15);
         $hosts = $query->paginate($perPage);
 
-        $hosts->getCollection()->transform(function (User $host) {
-            $host->compliance_status = $host->compliance_status;
-            return $host;
-        });
-
         return response()->json([
             'data' => $hosts->items(),
             'pagination' => [
@@ -70,94 +63,13 @@ class AdminHostController extends Controller
             ->with([
                 'roles',
                 'accommodations',
-                'hostValidationHistory.validator',
                 'adminNotes.creator',
-                'hostDocuments.type',
             ])
             ->findOrFail($id);
 
         $this->authorize('view', $host);
 
-        $host->compliance_status = $host->compliance_status;
-        $host->compliance_requirements = $host->compliance_requirements;
-
         return response()->json(['data' => $host]);
-    }
-
-    /**
-     * Valider un hôte
-     */
-    public function validate(Request $request, $id)
-    {
-        $host = User::where('role', 'host')->findOrFail($id);
-        $this->authorize('validate', $host);
-
-        $validated = $request->validate([
-            'comment' => 'nullable|string|max:2000',
-            'internal_notes' => 'nullable|string|max:5000',
-            'validation_data' => 'nullable|array',
-        ]);
-
-        // Mettre à jour le statut
-        $host->update([
-            'profile_verified' => true,
-            'profile_verified_at' => now(),
-            'verification_notes' => $validated['comment'] ?? null,
-        ]);
-
-        // Créer l'historique
-        HostValidationHistory::create([
-            'host_id' => $host->id,
-            'action' => 'validated',
-            'validated_by' => $request->user()->id,
-            'comment' => $validated['comment'] ?? null,
-            'internal_notes' => $validated['internal_notes'] ?? null,
-            'validation_data' => $validated['validation_data'] ?? null,
-        ]);
-
-        // Recharger l'hôte pour avoir les données à jour incluant le compliance_status
-        $host->refresh();
-
-        return response()->json([
-            'message' => 'Partenaire validé avec succès',
-            'data' => $host->load('hostValidationHistory'),
-            'compliance_status' => $host->compliance_status,
-            'compliance_requirements' => $host->compliance_requirements,
-        ]);
-    }
-
-    /**
-     * Rejeter un hôte
-     */
-    public function reject(Request $request, $id)
-    {
-        $host = User::where('role', 'host')->findOrFail($id);
-        $this->authorize('reject', $host);
-
-        $validated = $request->validate([
-            'comment' => 'required|string|max:2000',
-            'internal_notes' => 'nullable|string|max:5000',
-        ]);
-
-        // Mettre à jour le statut
-        $host->update([
-            'profile_verified' => false,
-            'verification_notes' => $validated['comment'],
-        ]);
-
-        // Créer l'historique
-        HostValidationHistory::create([
-            'host_id' => $host->id,
-            'action' => 'rejected',
-            'validated_by' => $request->user()->id,
-            'comment' => $validated['comment'],
-            'internal_notes' => $validated['internal_notes'] ?? null,
-        ]);
-
-        return response()->json([
-            'message' => 'Partenaire rejeté avec succès',
-            'data' => $host->load('hostValidationHistory'),
-        ]);
     }
 
     /**
@@ -168,20 +80,7 @@ class AdminHostController extends Controller
         $host = User::where('role', 'host')->findOrFail($id);
         $this->authorize('suspend', $host);
 
-        $validated = $request->validate([
-            'comment' => 'nullable|string|max:2000',
-            'internal_notes' => 'nullable|string|max:5000',
-        ]);
-
         $host->update(['status' => 'suspended']);
-
-        HostValidationHistory::create([
-            'host_id' => $host->id,
-            'action' => 'suspended',
-            'validated_by' => $request->user()->id,
-            'comment' => $validated['comment'] ?? null,
-            'internal_notes' => $validated['internal_notes'] ?? null,
-        ]);
 
         return response()->json([
             'message' => 'Partenaire suspendu avec succès',
@@ -197,19 +96,8 @@ class AdminHostController extends Controller
         $host = User::where('role', 'host')->findOrFail($id);
         $this->authorize('removeHostStatus', $host);
 
-        $validated = $request->validate([
-            'comment' => 'required|string|max:2000',
-        ]);
-
         // Retirer le rôle hôte
         $host->update(['role' => 'user']);
-
-        HostValidationHistory::create([
-            'host_id' => $host->id,
-            'action' => 'removed',
-            'validated_by' => $request->user()->id,
-            'comment' => $validated['comment'],
-        ]);
 
         return response()->json([
             'message' => 'Statut partenaire retiré avec succès',

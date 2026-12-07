@@ -5,7 +5,7 @@
 @endphp
 <x-layouts.panel space="client" title="Programme fidélité" heading="Programme fidélité">
     <div class="grid gap-4 md:grid-cols-3">
-        <div class="card md:col-span-2">
+        <div class="card md:col-span-3">
             <p class="text-sm text-gray-500">Votre niveau</p>
             <p class="font-title text-2xl font-extrabold text-primary">{{ $loyalty['tier']['label'] ?? '—' }}</p>
             <p class="mt-2 text-sm">{{ number_format($loyalty['points_balance'] ?? 0, 0, ',', ' ') }} points disponibles · {{ number_format($loyalty['points_lifetime'] ?? 0, 0, ',', ' ') }} cumulés</p>
@@ -13,11 +13,6 @@
                 <div class="mt-4 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-800"><div class="h-full bg-secondary" style="width: {{ $pct }}%"></div></div>
                 <p class="mt-1 text-xs text-gray-500">Encore {{ $next['points_remaining'] }} points pour le niveau {{ $next['label'] }}.</p>
             @endif
-        </div>
-        <div class="card">
-            <p class="text-sm text-gray-500">Votre code de parrainage</p>
-            <p class="mt-1 select-all font-mono text-xl font-bold">{{ $loyalty['referral_code'] ?? '—' }}</p>
-            <p class="mt-2 text-xs text-gray-600 dark:text-gray-400">Vous et votre filleul recevez {{ $loyalty['referral_bonus_filleul'] ?? 0 }} points à sa première réservation.</p>
         </div>
     </div>
 

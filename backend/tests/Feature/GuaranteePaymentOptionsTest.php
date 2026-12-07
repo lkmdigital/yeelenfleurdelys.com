@@ -72,13 +72,14 @@ class GuaranteePaymentOptionsTest extends TestCase
         $response->assertJsonPath('payment_options.options.guarantee.balance_at_hotel', 130000);
     }
 
-    public function test_full_payment_keeps_its_five_percent_discount_and_wording(): void
+    public function test_full_payment_is_the_whole_stay_without_any_discount(): void
     {
         $response = $this->preview($this->accommodation());
 
         $response->assertJsonPath('payment_options.options.full.label', 'Paiement intégral');
-        $response->assertJsonPath('payment_options.options.full.amount', 142500);
-        $response->assertJsonPath('payment_options.options.full.description', 'Payez la totalité maintenant et bénéficiez de 5 % de réduction.');
+        $response->assertJsonPath('payment_options.options.full.amount', 150000);
+        $response->assertJsonPath('payment_options.options.full.description', 'Payez la totalité du séjour maintenant : rien à régler à l\'arrivée.');
+        $this->assertArrayNotHasKey('discount_percent', $response->json('payment_options.options.full'));
     }
 
     public function test_guarantee_wording_never_claims_it_is_non_refundable(): void
@@ -217,7 +218,7 @@ class GuaranteePaymentOptionsTest extends TestCase
             ->assertJsonPath('extra_breakfast_total', 30000)
             ->assertJsonPath('payment_options.options.guarantee.amount', 54000)
             ->assertJsonPath('payment_options.options.guarantee.balance_at_hotel', 126000)
-            ->assertJsonPath('payment_options.options.full.amount', 171000);
+            ->assertJsonPath('payment_options.options.full.amount', 180000);
     }
 
     public function test_a_type_without_a_usable_value_falls_back_to_the_first_night(): void

@@ -10,12 +10,6 @@
                 <x-input name="whatsapp" label="WhatsApp" :value="$p['whatsapp'] ?? ''" required />
                 <x-input name="city" label="Ville" :value="$p['city'] ?? ''" />
                 <x-input name="address_line1" label="Adresse" :value="$p['address_line1'] ?? ''" class="sm:col-span-2" />
-                <x-input name="rccm" label="N° RCCM" :value="$p['rccm'] ?? ''" />
-                <x-input name="tax_account_number" label="N° de compte contribuable" :value="$p['tax_account_number'] ?? ''" />
-                <h2 class="section-title mt-2 sm:col-span-2">Compte bancaire pour les reversements</h2>
-                <x-input name="bank_name" label="Banque" :value="$p['bank_name'] ?? ''" />
-                <x-input name="bank_account_holder" label="Titulaire du compte" :value="$p['bank_account_holder'] ?? ''" />
-                <x-input name="bank_account_number" label="RIB / numéro de compte" :value="$p['bank_account_number'] ?? ''" class="sm:col-span-2" autocomplete="off" />
                 <div class="sm:col-span-2"><button class="btn-primary" type="submit">Enregistrer</button></div>
             </form>
         @endif
@@ -25,8 +19,6 @@
             <h2 class="section-title">Notifications</h2>
             <p class="text-sm text-gray-600 dark:text-gray-400">Comment être prévenu d’une nouvelle réservation ou d’un message.</p>
             <x-checkbox name="notif_email" label="Par e-mail" :checked="$me['notif_email'] ?? true" />
-            <x-checkbox name="notif_whatsapp" label="Par WhatsApp" :checked="$me['notif_whatsapp'] ?? true" />
-            <x-checkbox name="notif_sms" label="Par SMS" :checked="$me['notif_sms'] ?? false" />
             <button class="btn-primary" type="submit">Enregistrer</button>
         </form>
 

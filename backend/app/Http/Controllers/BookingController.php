@@ -15,9 +15,7 @@ use App\Models\User;
 use App\Services\BookingService;
 use App\Services\PaymentOptionsService;
 use App\Services\RoomPricingService;
-use App\Services\CancellationPolicyService;
 use App\Models\RoomAvailability;
-use App\Models\CorporateCollaborator;
 use App\Support\Security\SensitiveUserFields;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -214,7 +212,6 @@ class BookingController extends Controller
             'breakfast_menu_selection' => 'nullable|array|max:50',
             'breakfast_menu_selection.*' => 'string|max:255',
             'promo_code' => 'nullable|string|max:100',
-            'referral_code' => 'nullable|string|max:20',
             'special_requests' => 'nullable|string|max:1000',
             'booked_for_third_party' => 'nullable|boolean',
             // Numéro saisi à la réservation (voyageur connecté ou non) : c'est lui qui reçoit les messages
@@ -223,23 +220,9 @@ class BookingController extends Controller
             'traveler_name' => 'nullable|string|max:255|required_if:booked_for_third_party,true',
             'traveler_phone' => 'nullable|string|max:20|regex:/^[\+]?[0-9\s\-\(\)]+$/|required_if:booked_for_third_party,true',
             'traveler_email' => 'nullable|string|email|max:255',
-            // Type de voyageur + données statistiques. Pays obligatoire pour tout voyageur
-            // (rapport de vérification parcours voyageur, point 3) — c'est la seule donnée
-            // de localisation captée pour une réservation invité qui ne crée jamais de compte.
-            'traveler_type' => 'nullable|string|in:individual,corporate',
-            'residence_country' => 'required|string|max:255',
+            // Pays et ville de résidence : facultatifs (formulaire allégé, décembre 2026).
+            'residence_country' => 'nullable|string|max:255',
             'residence_city' => 'nullable|string|max:255',
-            // Corporate (voyageur d'entreprise) — pays et ville de l'entreprise obligatoires
-            // pour la même raison (rapport, point 1).
-            'company_name' => 'nullable|string|max:255|required_if:traveler_type,corporate',
-            'company_vat' => 'nullable|string|max:100',
-            'company_address' => 'nullable|string|max:500',
-            'company_country' => 'nullable|string|max:255|required_if:traveler_type,corporate',
-            'company_city' => 'nullable|string|max:255|required_if:traveler_type,corporate',
-            'company_billing_email' => 'nullable|string|email|max:255|required_if:traveler_type,corporate',
-            'company_service' => 'nullable|string|max:255',
-            'company_project' => 'nullable|string|max:255',
-            'deferred_payment' => 'nullable|boolean',
         ];
 
         // Si l'utilisateur n'est pas authentifié, valider les informations utilisateur
@@ -429,6 +412,11 @@ class BookingController extends Controller
 
         $basePrice = $effectivePricePerNight * $nights * $roomsQuantity;
 
+        // PROGRAMME MEMBRE — en veille (à configurer plus tard avec les bons de réduction et les codes promo).
+        // Tant qu'il est en veille, aucune promotion ni aucun bon ne s'applique : le prix est le tarif de la chambre.
+        $promotion = null;
+        $loyaltyVoucher = null;
+        /*
         // Vérifier s'il y a une promotion active pour cette période (brief Étape 33 :
         // pourcentage, montant fixe, nuit offerte, séjour minimum, code promo).
         $promotion = null;
@@ -503,6 +491,7 @@ class BookingController extends Controller
                 return response()->json(['message' => "Ce bon de fidélité est invalide ou n'est plus disponible."], 422);
             }
         }
+        */
 
         // Appliquer la réduction si une promotion ou un bon de fidélité existe
         $totalPrice = $basePrice;
@@ -513,36 +502,6 @@ class BookingController extends Controller
         } elseif ($loyaltyVoucher) {
             $discountAmount = $loyaltyVoucher->computeDiscount($basePrice);
             $totalPrice = $basePrice - $discountAmount;
-        }
-
-        // Remise de bienvenue du parrainage ambassadeur (cahier des charges du 2026-11-09) : 5 % de la première nuitée,
-        // financés par Yeelen & Fleur de Lys (base_price reste le tarif plein : commission et net hôte inchangés). Jamais cumulée avec
-        // une autre réduction : si le voyageur a saisi un code promo ou choisi un bon, c'est son choix qui s'applique ;
-        // face à une promotion automatique, la plus avantageuse l'emporte et l'invitation non utilisée reste disponible.
-        $referralPartner = null;
-        $referralAmount = 0.0;
-        $submittedReferralCode = trim((string) $request->input('referral_code', ''));
-        if ($isMember) {
-            $offer = app(\App\Services\PartnerReferralService::class)
-                ->welcomeDiscount($user, $submittedReferralCode, (float) $effectivePricePerNight, $roomsQuantity);
-
-            if ($offer['error'] && $submittedReferralCode !== '') {
-                return response()->json(['message' => $offer['error']], 422);
-            }
-            if ($offer['amount'] > 0) {
-                if ($submittedReferralCode !== '' && ($submittedPromoCode !== '' || $loyaltyVoucher)) {
-                    return response()->json([
-                        'message' => "Vous ne pouvez pas cumuler un code d'invitation avec un code promo ou un bon de fidélité sur la même réservation.",
-                    ], 422);
-                }
-                $explicitDiscount = $submittedPromoCode !== '' || $loyaltyVoucher;
-                if (!$explicitDiscount && $offer['amount'] > $discountAmount) {
-                    $promotion = null;
-                    $referralPartner = $offer['partner'];
-                    $referralAmount = $offer['amount'];
-                    $totalPrice = $basePrice - $referralAmount;
-                }
-            }
         }
 
         // Petits-déjeuners supplémentaires (retour client 2026-09-02, Partie 4.11) :
@@ -588,24 +547,10 @@ class BookingController extends Controller
         $isNonRefundable = ($cancellationHours === 0);
         $depositAmount = 0;
 
-        // Voyageur Corporate rattaché comme collaborateur d'une entreprise (brief Étape 22) :
-        // ses réservations "corporate" sont comptabilisées dans le rapport de dépenses du responsable.
-        $corporateOwnerId = null;
-        if ($user && $request->input('traveler_type') === 'corporate') {
-            $membership = CorporateCollaborator::where('collaborator_user_id', $user->id)
-                ->where('status', CorporateCollaborator::STATUS_ACTIVE)
-                ->first();
-            $corporateOwnerId = $membership?->owner_id;
-        }
-
-        // Retour client 2026-09-16 : parcours "confirmation hôte avant
-        // paiement" — une réservation démarre en attente de l'hôte, pas
-        // directement payable, sauf paiement différé Corporate (validé sur
-        // facture, inchangé) ou si l'interrupteur est désactivé (rollback
-        // instantané sans déploiement en cas de souci de réactivité des hôtes).
-        $isDeferredCorporate = $request->traveler_type === 'corporate' && $request->boolean('deferred_payment');
+        // Parcours « confirmation par l'établissement avant paiement » : une réservation démarre en attente
+        // de l'établissement, sauf si l'interrupteur est désactivé (retour arrière instantané).
         $hostApprovalRequired = (bool) Setting::get('host_approval_required', true);
-        $initialStatus = (!$isDeferredCorporate && $hostApprovalRequired)
+        $initialStatus = $hostApprovalRequired
             ? BookingStatus::AwaitingHostConfirmation
             : BookingStatus::Pending;
         $initialExpiresInHours = $initialStatus === BookingStatus::AwaitingHostConfirmation
@@ -618,9 +563,9 @@ class BookingController extends Controller
         try {
         $booking = DB::transaction(function () use (
             $request, $room, $accommodation, $user, $bookedForThirdParty,
-            $totalPrice, $basePrice, $depositAmount, $isNonRefundable, $cancellationHours, $corporateOwnerId, $promotion, $loyaltyVoucher, $referralPartner, $referralAmount,
+            $totalPrice, $basePrice, $depositAmount, $isNonRefundable, $cancellationHours, $promotion, $loyaltyVoucher,
             $extraBreakfastQuantity, $extraBreakfastUnitPrice, $extraBreakfastTotal, $roomsQuantity,
-            $breakfastMenuSelection, $isDeferredCorporate, $initialStatus, $initialExpiresInHours
+            $breakfastMenuSelection, $initialStatus, $initialExpiresInHours
         ) {
             if ($room) {
                 Room::lockForUpdate()->findOrFail($room->id);
@@ -660,10 +605,7 @@ class BookingController extends Controller
                 'extra_breakfast_total' => $extraBreakfastTotal,
                 'breakfast_menu_selection' => $breakfastMenuSelection ?: null,
                 'total_price' => $totalPrice,
-                // Tarif plein de l'hôte, AVANT promo/bon de fidélité — conservé pour que
-                // la commission Yeelen & Fleur de Lys et le montant reversé à l'hôte restent basés sur
-                // son tarif d'origine (retour client 2026-09-02, Partie 2) et ne soient
-                // jamais réduits par une remise voyageur financée par la plateforme.
+                // Tarif plein, avant toute remise (programme membre en veille).
                 'base_price' => $basePrice,
                 'deposit_amount' => $depositAmount,
                 'amount_paid' => 0,
@@ -678,30 +620,11 @@ class BookingController extends Controller
                 // différer de celui du profil) ; vide = repli sur le téléphone du compte à l'envoi.
                 'traveler_phone' => $bookedForThirdParty ? $request->traveler_phone : ($request->phone ?: null),
                 'traveler_email' => $bookedForThirdParty ? $request->traveler_email : null,
-                // Type de voyageur + stats
-                'traveler_type' => $request->input('traveler_type', 'individual'),
+                'traveler_type' => 'individual',
                 'residence_country' => $request->residence_country,
                 'residence_city' => $request->residence_city,
-                // Corporate
-                'company_name' => $request->traveler_type === 'corporate' ? $request->company_name : null,
-                'company_vat' => $request->traveler_type === 'corporate' ? $request->company_vat : null,
-                'company_address' => $request->traveler_type === 'corporate' ? $request->company_address : null,
-                'company_country' => $request->traveler_type === 'corporate' ? $request->company_country : null,
-                'company_city' => $request->traveler_type === 'corporate' ? $request->company_city : null,
-                'company_billing_email' => $request->traveler_type === 'corporate' ? $request->company_billing_email : null,
-                'company_service' => $request->traveler_type === 'corporate' ? $request->company_service : null,
-                'company_project' => $request->traveler_type === 'corporate' ? $request->company_project : null,
-                'corporate_owner_id' => $corporateOwnerId,
-                'deferred_payment' => $request->traveler_type === 'corporate' && $request->boolean('deferred_payment'),
-                // Paiement différé Corporate : la réservation est validée sur facture (pas d'expiration 48h)
-                'expires_at' => $isDeferredCorporate
-                    ? null
-                    : now()->addHours($initialExpiresInHours),
+                'expires_at' => now()->addHours($initialExpiresInHours),
             ]);
-
-            if ($referralPartner) {
-                app(\App\Services\PartnerReferralService::class)->reserveDiscount($newBooking, $referralPartner, $referralAmount);
-            }
 
             // NOTE: Les dates ne sont bloquées que lors de la confirmation (après paiement)
             // dans BookingService::confirm() pour permettre les réservations concurrentes en pending
@@ -760,15 +683,6 @@ class BookingController extends Controller
                 NotificationLog::record($booking->id, 'booking_request', 'in_app', 'host', null, false, $e->getMessage());
             }
 
-            try {
-                $sms = app(\App\Services\SmsService::class);
-                $sms->sendNewRequestNotificationToHost($booking);
-                NotificationLog::record($booking->id, 'booking_request', 'sms', 'host', $booking->accommodation?->host?->phone, true);
-            } catch (\Throwable $e) {
-                Log::error('Host booking request SMS failed', ['booking_id' => $booking->id, 'error' => $e->getMessage()]);
-                NotificationLog::record($booking->id, 'booking_request', 'sms', 'host', $booking->accommodation?->host?->phone, false, $e->getMessage());
-            }
-
             // Cloche in-app du voyageur.
             try {
                 $booking->user?->notifyNow(new \App\Notifications\TravelerBookingUpdateNotification($booking, 'booking_request_received'));
@@ -789,21 +703,6 @@ class BookingController extends Controller
                 }
             }
 
-            try {
-                app(\App\Services\WhatsAppService::class)->sendRequestReceived($booking);
-                NotificationLog::record($booking->id, 'booking_request_received', 'whatsapp', 'traveler', $booking->user?->phone, true);
-            } catch (\Throwable $e) {
-                Log::error('Booking request received WhatsApp (traveler) failed', ['booking_id' => $booking->id, 'error' => $e->getMessage()]);
-                NotificationLog::record($booking->id, 'booking_request_received', 'whatsapp', 'traveler', $booking->user?->phone, false, $e->getMessage());
-            }
-
-            try {
-                app(\App\Services\WhatsAppService::class)->sendNewRequestNotification($booking);
-                NotificationLog::record($booking->id, 'booking_request', 'whatsapp', 'host', $booking->accommodation?->host?->phone, true);
-            } catch (\Throwable $e) {
-                Log::error('Host booking request WhatsApp failed', ['booking_id' => $booking->id, 'error' => $e->getMessage()]);
-                NotificationLog::record($booking->id, 'booking_request', 'whatsapp', 'host', $booking->accommodation?->host?->phone, false, $e->getMessage());
-            }
         }
 
         // Le jeton n'est rendu qu'au créateur : c'est lui qui bâtit ses liens (paiement…).
@@ -835,16 +734,7 @@ class BookingController extends Controller
             $user->id
         );
 
-        $credit = CancellationPolicyService::onBookingCancelled($booking);
-
-        return response()->json([
-            'booking'        => $booking,
-            'credit_created' => $credit ? [
-                'id'      => $credit->id,
-                'amount'  => (float) $credit->amount,
-                'message' => 'Un avoir a été crédité sur votre compte.',
-            ] : null,
-        ]);
+        return response()->json(['booking' => $booking]);
     }
 
     /**
@@ -1097,19 +987,7 @@ class BookingController extends Controller
                 $request->user()->id
             );
 
-            $credit = CancellationPolicyService::onBookingCancelled($booking);
-            $response = $booking->fresh();
-            $response->credit_created = $credit ? [
-                'id'      => $credit->id,
-                'amount'  => (float) $credit->amount,
-                'message' => 'Un avoir a été crédité sur votre compte pour votre prochaine réservation.',
-            ] : null;
-
-            if ($booking->isNonRefundable() && (float) $booking->amount_paid > 0) {
-                $response->policy_message = 'Réservation non remboursable : aucun remboursement ni avoir.';
-            }
-
-            return response()->json($response);
+            return response()->json($booking->fresh());
         }
 
         // ── Confirmation ───────────────────────────────────────────────────────
@@ -1256,16 +1134,17 @@ class BookingController extends Controller
         $booking->payment_options = PaymentOptionsService::getPaymentOptions($booking);
 
         // Politique d'annulation (affichage clair pour le client)
+        $cancellationHours = (int) ($booking->cancellation_policy_hours_snapshot ?? $booking->accommodation->cancellation_policy_hours ?? 48);
         $booking->cancellation_policy = [
             'is_non_refundable' => $booking->isNonRefundable(),
             'label' => $booking->isNonRefundable()
-                ? 'Non remboursable : aucun remboursement ni avoir en cas d\'annulation.'
-                : 'Réservation modifiable : en cas d\'annulation, un avoir sera crédité sur votre compte (utilisable pour une prochaine réservation).',
-            'hours_before_arrival' => (int) ($booking->cancellation_policy_hours_snapshot ?? $booking->accommodation->cancellation_policy_hours ?? 48),
+                ? 'Non remboursable en cas d\'annulation.'
+                : "Annulation gratuite jusqu'à {$cancellationHours} h avant l'arrivée.",
+            'hours_before_arrival' => $cancellationHours,
             'can_modify_free' => $booking->canModifyFree(),
             'modification_deadline_info' => $booking->isNonRefundable()
                 ? null
-                : 'Modification gratuite possible jusqu\'à 48 h avant l\'arrivée.',
+                : "Modification gratuite possible jusqu'à {$cancellationHours} h avant l'arrivée.",
         ];
 
         // Informations de fidélité client (meilleur client)

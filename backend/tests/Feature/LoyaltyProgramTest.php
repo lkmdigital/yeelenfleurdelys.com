@@ -85,6 +85,8 @@ class LoyaltyProgramTest extends TestCase
 
     public function test_member_can_claim_a_reward_voucher_from_the_cagnotte(): void
     {
+        $this->markTestSkipped('Programme membre en veille (codes promo, bons) : à réactiver avec le programme.');
+
         $traveler = User::factory()->create(['loyalty_points_balance' => 500, 'loyalty_points_lifetime' => 500]);
         $rewardTier = LoyaltyRewardTier::where('points_required', 500)->firstOrFail();
 

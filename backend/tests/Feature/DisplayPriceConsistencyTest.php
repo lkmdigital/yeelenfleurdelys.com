@@ -9,16 +9,15 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Retour client 2026-09-08 : un tarif affiché "à partir de 30 000" puis
- * facturé 33 000 au paiement (majoration "Tarif modifiable" +10 %
- * appliquée automatiquement). Le prix affiché doit être celui réellement
- * facturé.
+ * Le prix affiché est celui réellement facturé. Les plans tarifaires hérités de BoSéjour (majoration « modifiable »,
+ * remise non remboursable, remise long séjour) ont été retirés en décembre 2026 : même activés sur une ancienne fiche,
+ * ils ne changent plus le prix.
  */
 class DisplayPriceConsistencyTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_display_price_includes_the_modifiable_surcharge(): void
+    public function test_a_legacy_modifiable_surcharge_no_longer_changes_the_price(): void
     {
         $acc = Accommodation::factory()->create([
             'status' => 'published',
@@ -28,14 +27,14 @@ class DisplayPriceConsistencyTest extends TestCase
             'pricing_modifiable_surcharge' => 10,
         ]);
 
-        $this->assertSame(33000.0, RoomPricingService::getDisplayPricePerNight(30000, $acc));
+        $this->assertSame(30000.0, RoomPricingService::getDisplayPricePerNight(30000, $acc));
 
         $this->getJson("/api/accommodations/{$acc->id}")
             ->assertOk()
-            ->assertJsonPath('effective_price_per_night', 33000);
+            ->assertJsonPath('effective_price_per_night', 30000);
     }
 
-    public function test_display_price_includes_the_non_refundable_discount(): void
+    public function test_a_legacy_non_refundable_discount_no_longer_changes_the_price(): void
     {
         $acc = Accommodation::factory()->create([
             'status' => 'published',
@@ -45,7 +44,7 @@ class DisplayPriceConsistencyTest extends TestCase
             'pricing_non_refundable_discount' => 10,
         ]);
 
-        $this->assertSame(27000.0, RoomPricingService::getDisplayPricePerNight(30000, $acc));
+        $this->assertSame(30000.0, RoomPricingService::getDisplayPricePerNight(30000, $acc));
     }
 
     public function test_display_price_is_the_base_when_no_plan_is_enabled(): void
@@ -87,7 +86,7 @@ class DisplayPriceConsistencyTest extends TestCase
             RoomPricingService::getDisplayPricePerNight(30000, $acc),
             (float) $preview['effective_price_per_night']
         );
-        $this->assertSame(33000.0, (float) $preview['total']);
+        $this->assertSame(30000.0, (float) $preview['total']);
     }
 
     public function test_rooms_in_the_detail_payload_also_carry_the_effective_price(): void
@@ -107,6 +106,6 @@ class DisplayPriceConsistencyTest extends TestCase
 
         $this->getJson("/api/accommodations/{$acc->id}")
             ->assertOk()
-            ->assertJsonPath('rooms.0.effective_price_per_night', 55000);
+            ->assertJsonPath('rooms.0.effective_price_per_night', 50000);
     }
 }

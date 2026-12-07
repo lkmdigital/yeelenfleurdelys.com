@@ -218,17 +218,6 @@ class Accommodation extends Model
         return $this->hasMany(Room::class);
     }
 
-    public function subscriptions()
-    {
-        return $this->hasMany(Subscription::class);
-    }
-
-    public function activeSubscription()
-    {
-        return $this->hasOne(Subscription::class)->where('status', 'active')
-            ->where('expires_at', '>=', now());
-    }
-
     public function promotions()
     {
         return $this->hasMany(Promotion::class);
@@ -423,14 +412,6 @@ class Accommodation extends Model
     public function adminNotes()
     {
         return $this->morphMany(AdminNote::class, 'noteable');
-    }
-
-    /**
-     * Inspections effectuées sur cet établissement
-     */
-    public function inspections()
-    {
-        return $this->hasMany(Inspection::class);
     }
 }
 

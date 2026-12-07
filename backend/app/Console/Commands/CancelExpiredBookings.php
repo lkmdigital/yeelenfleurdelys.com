@@ -6,7 +6,6 @@ use App\Enums\BookingStatus;
 use App\Jobs\SendBookingCancellation;
 use App\Models\Booking;
 use App\Models\RoomAvailability;
-use App\Services\CancellationPolicyService;
 use App\Services\PaymentSettlement;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -36,7 +35,7 @@ class CancelExpiredBookings extends Command
 
         foreach ($bookings as $booking) {
             // Garde-fou : une réservation dont les paiements encaissés couvrent déjà le prix n'est jamais annulée « faute de paiement »,
-            // même si son statut n'a pas été mis à jour. Elle reste visible et se règle avec `payments:repair-discounted-full`.
+            // même si son statut n'a pas été mis à jour.
             if (PaymentSettlement::settledByPayments($booking)) {
                 \Log::warning('Annulation automatique évitée : la réservation est déjà payée mais non soldée', [
                     'booking_id' => $booking->id, 'amount_paid' => $booking->amount_paid, 'total_price' => $booking->total_price,
@@ -56,8 +55,6 @@ class CancelExpiredBookings extends Command
                     // la commande dès la première réservation (jamais vu : tâche non planifiée jusqu'au 2026-10-26).
                     'status' => 'cancelled',
                 ]);
-
-                CancellationPolicyService::onBookingCancelled($booking);
 
                 if ($booking->room_id) {
                     $dates = $this->getDatesBetween($booking->check_in, $booking->check_out);

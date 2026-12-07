@@ -6,8 +6,6 @@ use App\Enums\BookingStatus;
 use App\Models\Booking;
 use App\Models\Accommodation;
 use App\Models\User;
-use App\Models\Subscription;
-use App\Models\Commission;
 use App\Models\Promotion;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -211,10 +209,6 @@ class AnalyticsController extends Controller
         $modifiedBookingsHost = $byPeriod(Booking::whereHas('accommodation', function($q) use ($hostId) {
             $q->where('host_id', $hostId);
         })->whereRaw('updated_at > DATE_ADD(created_at, INTERVAL 1 MINUTE)'))->count();
-
-        // Comptabilité hôte : montants dus et déjà reversés
-        $hostCommissionsDue = (float) $byPeriod(Commission::where('host_id', $hostId)->where('status', 'pending'))->sum('host_amount');
-        $hostCommissionsReversed = (float) $byPeriod(Commission::where('host_id', $hostId)->where('status', 'paid'))->sum('host_amount');
 
         // Promotions actives (hébergements de l'hôte)
         $today = Carbon::today();
@@ -506,10 +500,6 @@ class AnalyticsController extends Controller
                 'modified' => $modifiedBookingsHost,
                 'pending' => $pendingBookings,
             ],
-            'accounting' => [
-                'commissions_due' => $hostCommissionsDue,
-                'commissions_reversed' => $hostCommissionsReversed,
-            ],
             'promotions' => [
                 'active_count' => $activePromotionsHost,
             ],
@@ -580,10 +570,6 @@ class AnalyticsController extends Controller
             'total_bookings' => Booking::count(),
             'confirmed_bookings' => Booking::where('status', 'confirmed')->count(),
             'total_revenue' => Booking::where('status', 'confirmed')->sum('total_price'),
-            'subscription_revenue' => Subscription::where('status', 'active')->sum('amount_paid'),
-            'active_subscriptions' => Subscription::where('status', 'active')
-                ->where('expires_at', '>=', Carbon::now())
-                ->count(),
             'room_stats' => $roomStatsAdmin,
         ];
 

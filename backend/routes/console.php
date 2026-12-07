@@ -1,12 +1,6 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
-
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote')->hourly();
 
 // Filet de sécurité webhook Malia Pay (voir App\Console\Commands\FlagStuckPendingPayments) —
 // le webhook n'a aucune garantie de livraison ; ce digest quotidien est la seule visibilité
@@ -28,20 +22,21 @@ Schedule::command('payments:flag-stuck-pending --minutes=3 --no-digest')->everyF
 Schedule::command('backup:database')->dailyAt('03:00')->withoutOverlapping();
 
 
+// SUPER DASHBOARD — en veille : la supervision (espace Ops) sera reprise plus tard sous forme de super tableau de bord.
 // ── Supervision (espace Ops) ────────────────────────────────────────────────────────────────
 // Chaque minute : exécute les contrôles arrivés à échéance (site, API, parcours API des trois
 // profils, serveur, journaux, anomalies métier) et laisse le « signal de vie » à jour.
-Schedule::command('ops:monitor')->everyMinute()->withoutOverlapping(10)->runInBackground();
+// Schedule::command('ops:monitor')->everyMinute()->withoutOverlapping(10)->runInBackground();
 // Parcours navigateur (voyageur de bout en bout, partenaire, admin), décalés pour ne jamais se chevaucher.
-Schedule::command('ops:browser-journeys traveler')->cron('*/15 * * * *')->withoutOverlapping(20)->runInBackground();
-Schedule::command('ops:browser-journeys host')->cron('5,35 * * * *')->withoutOverlapping(20)->runInBackground();
-Schedule::command('ops:browser-journeys admin')->cron('20,50 * * * *')->withoutOverlapping(20)->runInBackground();
+// Schedule::command('ops:browser-journeys traveler')->cron('*/15 * * * *')->withoutOverlapping(20)->runInBackground();
+// Schedule::command('ops:browser-journeys host')->cron('5,35 * * * *')->withoutOverlapping(20)->runInBackground();
+// Schedule::command('ops:browser-journeys admin')->cron('20,50 * * * *')->withoutOverlapping(20)->runInBackground();
 // Supprime les réservations de test oubliées et purge les anciens résultats.
-Schedule::command('ops:cleanup-synthetic')->everyFiveMinutes()->withoutOverlapping();
+// Schedule::command('ops:cleanup-synthetic')->everyFiveMinutes()->withoutOverlapping();
 // Résumé quotidien (8 h) ; le lundi il devient un bilan de la semaine.
-Schedule::command('ops:digest')->dailyAt('08:00')->timezone('Africa/Abidjan');
+// Schedule::command('ops:digest')->dailyAt('08:00')->timezone('Africa/Abidjan');
 // Rapport quotidien de Mega Bo (l'assistant IA d'Ops) : après le résumé de la supervision de 8 h. L'envoi se règle dans Ops > Alertes.
-Schedule::command('ops:mega-bo-report')->dailyAt('08:10')->timezone('Africa/Abidjan')->withoutOverlapping(15);
+// Schedule::command('ops:mega-bo-report')->dailyAt('08:10')->timezone('Africa/Abidjan')->withoutOverlapping(15);
 
 // ── File d'attente ──────────────────────────────────────────────────────────────────────────
 // Aucun processus permanent ne traitait la file (QUEUE_CONNECTION=database) : e-mails de réservation et
@@ -60,19 +55,10 @@ Schedule::command('queue:work --queue=notifications,default --stop-when-empty --
 Schedule::command('bookings:cancel-expired')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
 // Étape 2 (lot A, sans risque : aperçu en production le 2026-10-26 = 5 notifications de points, 3 e-mails partenaires) :
-Schedule::command('loyalty:award-birthday-bonus')->dailyAt('08:30');
-Schedule::command('accommodations:remind-info-update')->dailyAt('08:15');
-Schedule::command('loyalty:award-points')->dailyAt('09:30');
-Schedule::command('loyalty:notify-expiring-vouchers')->dailyAt('09:45');
-// Étape 3 (lots B et C) : liens d'avis (séjours des 14 derniers jours seulement) et relances par étapes. Les compteurs
-// des comptes existants ont été alignés en silence avant cette activation (php artisan reminders:fast-forward),
-// sinon chacun aurait reçu sa dernière relance d'un coup.
-// Désactivé (pas d'inscription de partenaires externes chez Yeelen & Fleur de Lys) :
-// Schedule::command('compliance:remind-hosts')->dailyAt('08:00');
+// PROGRAMME MEMBRE — en veille : Schedule::command('loyalty:award-birthday-bonus')->dailyAt('08:30');
+// PROGRAMME MEMBRE — en veille : Schedule::command('loyalty:award-points')->dailyAt('09:30');
+// PROGRAMME MEMBRE — en veille : Schedule::command('loyalty:notify-expiring-vouchers')->dailyAt('09:45');
+// Liens d'avis après le séjour (séjours des 14 derniers jours seulement).
 Schedule::command('reviews:send-post-stay-links')->dailyAt('09:00');
-Schedule::command('users:remind-guest-activation')->hourly()->withoutOverlapping();
-// Désactivé (pas d'inscription de partenaires externes chez Yeelen & Fleur de Lys) :
-// Schedule::command('hosts:remind-onboarding')->hourly()->withoutOverlapping();
-// À activer aux étapes suivantes (relances et envois aux clients) :
-//   bookings:remind-cancel-unpaid (horaire, après correction de la relance répétée), bookings:detect-no-show (11:00,
-//   après décision du client sur le check-in), corporate:compute-annual-rewards (2 janvier 02:00).
+// Relances automatiques (activation de compte, mise à jour des fiches, dossiers gérants) : retirées.
+// À activer plus tard si besoin : bookings:remind-cancel-unpaid (horaire), bookings:detect-no-show (11:00).

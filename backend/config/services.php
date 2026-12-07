@@ -75,18 +75,8 @@ return [
         'app_id'       => env('ONESIGNAL_APP_ID', '2fefb867-761c-4857-93dd-8937c418e98a'),
         'api_key'      => env('ONESIGNAL_REST_API_KEY', ''),
         'api_url'      => env('ONESIGNAL_API_URL', 'https://onesignal.com/api/v1/notifications'),
-        'email_enabled'    => env('ONESIGNAL_EMAIL_ENABLED', false),
-        'from_email'   => env('ONESIGNAL_FROM_EMAIL', 'contact@yeelenfleurdelys.com'),
-        'from_name'    => env('ONESIGNAL_FROM_NAME', 'Yeelen Fleur de Lys'),
     ],
 
-    'smsto' => [
-        'enabled'              => env('SMSTO_ENABLED', false),
-        'api_key'              => env('SMSTO_API_KEY', ''),
-        'api_url'              => env('SMSTO_API_URL', 'https://api.sms.to/sms/send'),
-        'sender_id'            => env('SMSTO_SENDER_ID', 'Yeelen Fleur de Lys'),
-        'default_country_code' => env('SMSTO_DEFAULT_COUNTRY_CODE', '225'),
-    ],
 
     // Module IA (doc client "MODULE IA YEELEN & FLEUR DE LYS") — Assistant IA Administrateur,
     // §1.1 "Assistant Conversationnel". Tant que la clé est vide, l'assistant

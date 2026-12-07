@@ -16,8 +16,6 @@ class Booking extends Model
     // visible explicitement à la création et à la consultation par jeton/propriétaire.
     protected $hidden = ['access_token'];
 
-    /** Qui change le statut (connu de BookingService) — le parrainage distingue l'annulation du voyageur de celle de l'hôte. Pas une colonne. */
-    public ?int $referralActorId = null;
 
     protected static function booted(): void
     {
@@ -25,25 +23,6 @@ class Booking extends Model
             if (empty($booking->access_token)) {
                 $booking->access_token = self::generateAccessToken();
             }
-        });
-
-        // Parrainage ambassadeur : la remise de bienvenue et les points de 1re réservation suivent le statut, quel que soit le chemin
-        // (paiement, confirmation manuelle, annulation du voyageur, de l'hôte ou expiration automatique). Jamais bloquant.
-        static::updated(function (Booking $booking) {
-            if (!$booking->wasChanged('status')) {
-                return;
-            }
-            $original = $booking->getOriginal('status');
-            $from = $original instanceof \App\Enums\BookingStatus ? $original : \App\Enums\BookingStatus::tryFrom((string) $original);
-            $to = $booking->status;
-
-            app(\App\Services\PartnerReferralService::class)->safely(function ($service) use ($booking, $from, $to) {
-                if ($to === \App\Enums\BookingStatus::Confirmed) {
-                    $service->onBookingConfirmed($booking);
-                } elseif ($to === \App\Enums\BookingStatus::Cancelled && $from) {
-                    $service->onBookingCancelled($booking, $from, $booking->referralActorId ?? request()->user()?->id);
-                }
-            });
         });
     }
 
@@ -96,6 +75,7 @@ class Booking extends Model
         'payment_type',
         'amount_paid',
         'status',
+        'source',
         'was_modified',
         'payment_status',
         'confirmation_code',
@@ -130,8 +110,6 @@ class Booking extends Model
         'review_token',
         'review_link_sent_at',
         'loyalty_voucher_id',
-        'partner_referral_id',
-        'referral_discount_amount',
         'loyalty_points_awarded_at',
     ];
 
@@ -314,11 +292,6 @@ class Booking extends Model
         $hoursBeforeArrival = $this->check_in ? now()->diffInHours(\Carbon\Carbon::parse($this->check_in), false) : 0;
         $requiredHours = (int) ($this->cancellation_policy_hours_snapshot ?? 48);
         return $hoursBeforeArrival >= $requiredHours;
-    }
-
-    public function clientCredits()
-    {
-        return $this->hasMany(ClientCredit::class, 'source_booking_id');
     }
 
     public function history(): HasMany

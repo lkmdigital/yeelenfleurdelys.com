@@ -300,20 +300,5 @@ class LoyaltyService
             ]);
         }
 
-        // Canal WhatsApp — même principe que SendPostStayReviewLinks : pas un
-        // canal Notification standard dans ce projet, envoyé séparément via
-        // WhatsAppService (no-op silencieux si l'intégration n'est pas
-        // configurée par l'admin, ou si le voyageur n'a pas opté in).
-        if ($user->notif_whatsapp && ($user->whatsapp || $user->phone)) {
-            try {
-                app(WhatsAppService::class)->sendText($user->whatsapp ?: $user->phone, "Yeelen & Fleur de Lys — {$message}");
-            } catch (\Throwable $e) {
-                \Log::warning('Échec notification WhatsApp fidélité', [
-                    'user_id' => $user->id,
-                    'type' => $type,
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
     }
 }

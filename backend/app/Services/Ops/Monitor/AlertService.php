@@ -6,24 +6,15 @@ use App\Models\Ops\OpsAlert;
 use App\Models\Ops\OpsIncident;
 use App\Models\Setting;
 use App\Services\Ops\OpsMail;
-use App\Services\WhatsAppService;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Envoi des alertes de supervision : WhatsApp (modèle approuvé par Meta, avec repli en texte libre) et
- * e-mail. Garde-fous : désactivable depuis l'admin, plafond horaire pour éviter une avalanche, et
+ * Envoi des alertes de supervision par e-mail. Garde-fous : désactivable depuis l'admin, plafond horaire pour éviter une avalanche, et
  * heures calmes pour les incidents « importants » (les critiques partent toujours).
  */
 class AlertService
 {
-    public const TEMPLATE = 'yfl_alerte_supervision';
-
     private const LEVELS = ['critical' => 'CRITIQUE', 'major' => 'IMPORTANT', 'minor' => 'INFO'];
-
-    public function __construct(private ?WhatsAppService $whatsapp = null)
-    {
-        $this->whatsapp ??= app(WhatsAppService::class);
-    }
 
     public function enabled(): bool
     {
@@ -78,37 +69,15 @@ class AlertService
     }
 
     /**
-     * Envoie un rapport (Mega Bo) aux mêmes destinataires que les alertes : WhatsApp (modèle approuvé, avec repli en
-     * texte libre) et e-mail. Retourne le nombre d'envois réussis, tous canaux confondus.
+     * Envoie un rapport (Mega Bo) aux mêmes destinataires que les alertes, par e-mail. Retourne le nombre d'envois réussis.
      *
      * @param array<int,string> $templateParams variables du modèle WhatsApp, dans l'ordre
-     * @param string|null $onlyEmail si renseigné, le rapport n'est envoyé qu'à cette adresse (pas de WhatsApp, pas de liste)
+     * @param string|null $onlyEmail si renseigné, le rapport n'est envoyé qu'à cette adresse (pas de liste)
      */
     public function deliverReport(string $type, string $subject, string $html, string $emailText, string $template, array $templateParams, string $fallbackText, ?string $onlyEmail = null): int
     {
         $delivered = 0;
-        $phones = $onlyEmail === null ? $this->phones() : [];
         $emails = $onlyEmail === null ? $this->emails() : [$onlyEmail];
-
-        foreach ($phones as $phone) {
-            if ($this->whatsappBudgetExhausted()) {
-                $this->record(null, $type, 'whatsapp', $phone, 'skipped', 'plafond horaire atteint');
-                continue;
-            }
-            $sent = false;
-            $error = null;
-            try {
-                $sent = $this->whatsapp->sendTemplate($phone, $template, $templateParams);
-                if (!$sent) {
-                    $sent = $this->whatsapp->sendText($phone, $fallbackText);
-                    $error = $sent ? 'modèle indisponible, envoyé en texte libre' : 'WhatsApp a refusé le message';
-                }
-            } catch (\Throwable $e) {
-                $error = $e->getMessage();
-            }
-            $delivered += $sent ? 1 : 0;
-            $this->record(null, $type, 'whatsapp', $phone, $sent ? 'sent' : 'failed', $error);
-        }
 
         foreach ($emails as $email) {
             try {
@@ -125,32 +94,6 @@ class AlertService
 
     private function sendEverywhere(?OpsIncident $incident, string $type, string $severity, string $level, string $headline, string $detail, string $icon): void
     {
-        $quiet = $severity === 'major' && !in_array($type, ['test', 'digest'], true) && $this->isQuietHour();
-
-        foreach ($this->phones() as $phone) {
-            if ($quiet) {
-                $this->record($incident, $type, 'whatsapp', $phone, 'skipped', 'heures calmes (22 h – 7 h)');
-                continue;
-            }
-            if ($this->whatsappBudgetExhausted()) {
-                $this->record($incident, $type, 'whatsapp', $phone, 'skipped', 'plafond horaire atteint');
-                continue;
-            }
-            $sent = false;
-            $error = null;
-            try {
-                $sent = $this->whatsapp->sendTemplate($phone, self::TEMPLATE, [$level, mb_substr($headline, 0, 120), mb_substr($detail, 0, 300)]);
-                if (!$sent) {
-                    // Modèle non disponible : texte libre (ne passe que si la personne a écrit au numéro dans les dernières 24 h).
-                    $sent = $this->whatsapp->sendText($phone, "$icon Yeelen & Fleur de Lys — $level\n$headline\n$detail");
-                    $error = $sent ? 'modèle indisponible, envoyé en texte libre' : 'WhatsApp a refusé le message';
-                }
-            } catch (\Throwable $e) {
-                $error = $e->getMessage();
-            }
-            $this->record($incident, $type, 'whatsapp', $phone, $sent ? 'sent' : 'failed', $error);
-        }
-
         $html = null;
         foreach ($this->emails() as $email) {
             try {
@@ -177,20 +120,13 @@ class AlertService
             'ops_incident_id' => $incident?->id,
             'type' => $type,
             'channel' => $channel,
-            'recipient' => $channel === 'whatsapp' ? substr($recipient, 0, 4) . '…' . substr($recipient, -3) : $recipient,
+            'recipient' => $recipient,
             'status' => $status,
             'error' => $error,
         ]);
         if ($status === 'failed') {
             Log::channel('single')->info('Ops : alerte non envoyée', ['canal' => $channel, 'erreur' => $error]);
         }
-    }
-
-    private function whatsappBudgetExhausted(): bool
-    {
-        $sent = OpsAlert::where('channel', 'whatsapp')->where('status', 'sent')->where('created_at', '>=', now()->subHour())->count();
-
-        return $sent >= (int) config('ops.max_whatsapp_alerts_per_hour');
     }
 
     private function isQuietHour(): bool

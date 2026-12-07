@@ -86,7 +86,6 @@ class AdminAccommodationController extends Controller
         $accommodationsData = $accommodations->items();
         foreach ($accommodationsData as $accommodation) {
             $accommodation->stats = $this->getAccommodationStats($accommodation->id);
-            $this->attachComplianceData($accommodation);
         }
 
         return response()->json([
@@ -326,14 +325,12 @@ class AdminAccommodationController extends Controller
             'auditLogs.user',
             'adminNotes.creator',
             'rooms',
-            'inspections.inspector',
         ])->findOrFail($id);
 
         $this->authorize('view', $accommodation);
 
         // Ajouter les statistiques détaillées
         $accommodation->stats = $this->getAccommodationStats($id, true);
-        $this->attachComplianceData($accommodation);
 
         return response()->json(['data' => $accommodation]);
     }
@@ -382,21 +379,6 @@ class AdminAccommodationController extends Controller
             'message' => 'Établissement approuvé avec succès',
             'data' => $accommodation->load('auditLogs'),
         ]);
-    }
-
-    private function attachComplianceData(Accommodation $accommodation): void
-    {
-        $host = $accommodation->host;
-
-        if (!$host) {
-            $accommodation->compliance_status = 'non_conforme';
-            $accommodation->compliance_requirements = [];
-            return;
-        }
-
-        $host->compliance_status = $host->compliance_status;
-        $accommodation->compliance_status = $host->compliance_status;
-        $accommodation->compliance_requirements = $host->compliance_requirements;
     }
 
     /**

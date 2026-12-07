@@ -26,7 +26,7 @@
                 <p style="margin:0 0 28px;font-size:15px;color:#374151;line-height:1.6;">
                   C’est notre dernier rappel : votre réservation est bien enregistrée, mais votre espace
                   personnel n’est pas encore activé. En créant votre mot de passe, vous retrouverez
-                  <strong>toutes vos réservations</strong>, vos <strong>avoirs</strong> et vos <strong>favoris</strong> au même endroit.
+                  <strong>toutes vos réservations</strong> et vos <strong>favoris</strong> au même endroit.
                 </p>
               @elseif ($stage == 2)
                 <p style="margin:0 0 28px;font-size:15px;color:#374151;line-height:1.6;">

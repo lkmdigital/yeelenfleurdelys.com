@@ -3,13 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use App\Models\CorporateCollaborator;
 use App\Models\HostStaff;
 use App\Services\TwoFactorService;
-use App\Services\OneSignalService;
-use App\Services\SmsService;
 use App\Services\LoyaltyService;
-use App\Services\PartnerReferralService;
 use App\Mail\OtpMail;
 use App\Mail\PasswordResetMail;
 use Illuminate\Http\Request;
@@ -22,7 +18,6 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
-use App\Http\Controllers\NotificationController;
 
 class AuthController extends Controller
 {
@@ -56,7 +51,6 @@ class AuthController extends Controller
             $user->phone = $request->phone;
         }
         $user->save();
-        CorporateCollaborator::linkPendingInvitations($user);
         $this->notifyLoyaltyWelcome($user);
 
         // Cookie de session (Sanctum stateful) pour le frontend web ; le token Bearer reste
@@ -86,6 +80,8 @@ class AuthController extends Controller
      */
     private function notifyLoyaltyWelcome(User $user): void
     {
+        return; // PROGRAMME MEMBRE — en veille (à configurer plus tard) : pas de message de bienvenue au programme.
+
         if ($user->role !== 'user') {
             return;
         }
@@ -216,17 +212,7 @@ class AuthController extends Controller
             'residence_country'     => 'nullable|string|max:255',
             'residence_city'        => 'nullable|string|max:255',
             'nationality'           => 'nullable|string|max:255',
-            'traveler_type'         => 'nullable|in:individual,corporate',
-            'company_name'          => 'required_if:traveler_type,corporate|nullable|string|max:255',
-            'company_vat'           => 'nullable|string|max:255',
-            'company_address'       => 'nullable|string|max:255',
-            'company_city'          => 'nullable|string|max:255',
-            'company_country'       => 'nullable|string|max:255',
-            'company_service'       => 'nullable|string|max:255',
-            'company_project'       => 'nullable|string|max:255',
-            'company_billing_email' => 'nullable|string|email|max:255',
             'accept_terms'          => 'accepted',
-            'referral_code'         => 'nullable|string|max:20',
         ]);
 
         $existing = User::where('email', $data['email'])->first();
@@ -237,25 +223,9 @@ class AuthController extends Controller
             ], 422);
         }
 
-        $travelerType = $data['traveler_type'] ?? 'individual';
-        $isCorporate  = $travelerType === 'corporate';
         $clean = fn ($v) => $v !== null ? strip_tags($v) : null;
 
         $user = $existing ?: new User(['email' => $data['email'], 'role' => 'user']);
-
-        // Parrainage : résolu une seule fois, jamais écrasé si le compte (invité
-        // finalisant son inscription) en a déjà un — et un compte ne peut pas se
-        // parrainer lui-même.
-        // Un code d'ambassadeur (QR code / lien traçable) ouvre un autre parcours que le parrainage entre membres :
-        // 50 points pour l'ambassadeur à l'inscription validée, sans le bonus « après séjour » des membres.
-        $partnerReferral = app(PartnerReferralService::class);
-        $ambassador = !empty($data['referral_code']) ? $partnerReferral->resolve($data['referral_code']) : null;
-        if (!$ambassador && !$user->referred_by_user_id && !empty($data['referral_code'])) {
-            $referrer = User::where('referral_code', $data['referral_code'])->first();
-            if ($referrer && $referrer->id !== $user->id) {
-                $user->referred_by_user_id = $referrer->id;
-            }
-        }
 
         $user->fill([
             'name'                  => trim($clean($data['first_name']) . ' ' . $clean($data['last_name'])),
@@ -266,25 +236,13 @@ class AuthController extends Controller
             'residence_country'     => $clean($data['residence_country'] ?? null),
             'residence_city'        => $clean($data['residence_city'] ?? null),
             'nationality'           => $clean($data['nationality'] ?? null),
-            'traveler_type'         => $travelerType,
-            'company_name'          => $isCorporate ? $clean($data['company_name'] ?? null) : null,
-            'company_vat'           => $isCorporate ? $clean($data['company_vat'] ?? null) : null,
-            'company_address'       => $isCorporate ? $clean($data['company_address'] ?? null) : null,
-            'company_city'          => $isCorporate ? $clean($data['company_city'] ?? null) : null,
-            'company_country'       => $isCorporate ? $clean($data['company_country'] ?? null) : null,
-            'company_service'       => $isCorporate ? $clean($data['company_service'] ?? null) : null,
-            'company_project'       => $isCorporate ? $clean($data['company_project'] ?? null) : null,
-            'company_billing_email' => $isCorporate ? ($data['company_billing_email'] ?? null) : null,
+            'traveler_type'         => 'individual',
         ]);
         $user->role     = 'user';
         $user->password = Hash::make($data['password']);
         $user->is_guest = false;
         $isNewAccount = !$existing;
         $user->save();
-        if ($ambassador) {
-            $partnerReferral->attach($ambassador, $user);
-        }
-        CorporateCollaborator::linkPendingInvitations($user);
         if ($isNewAccount) {
             $this->notifyLoyaltyWelcome($user);
         }
@@ -305,12 +263,7 @@ class AuthController extends Controller
             Log::error('Register OTP email failed: ' . $e->getMessage(), ['user_id' => $user->id]);
         }
 
-        $smsSent = false;
-        if (!empty($user->phone)) {
-            $smsSent = app(SmsService::class)->sendOtp($user->phone, $otp);
-        }
-
-        if (!$emailSent && !$smsSent) {
+        if (!$emailSent) {
             $user->update(['email_otp_code' => null, 'email_otp_expires_at' => null]);
             return response()->json([
                 'message' => "Impossible d'envoyer le code de vérification. Veuillez réessayer dans quelques instants.",
@@ -321,7 +274,7 @@ class AuthController extends Controller
             'requires_email_otp' => true,
             'user_id'            => $user->id,
             'email'              => $user->email,
-            'message'            => 'Un code de vérification a été envoyé par email' . ($smsSent ? ' et par SMS' : '') . '.',
+            'message'            => 'Un code de vérification a été envoyé par email.',
         ], 201);
     }
 
@@ -505,7 +458,6 @@ class AuthController extends Controller
         }
 
         $user = User::create($userData);
-        CorporateCollaborator::linkPendingInvitations($user);
         $this->notifyLoyaltyWelcome($user);
 
         // Gérer l'upload des fichiers d'identité pour les voyageurs
@@ -582,11 +534,6 @@ class AuthController extends Controller
             $request->session()->regenerate();
         }
         $token = $user->createToken('auth_token')->plainTextToken;
-
-        // Notification de bienvenue OneSignal (asynchrone, ne bloque pas la réponse)
-        try {
-            NotificationController::notifyWelcome($user);
-        } catch (\Throwable) {}
 
         return response()->json([
             'user' => $user,
@@ -730,14 +677,7 @@ class AuthController extends Controller
             Log::error('OTP email send failed: ' . $e->getMessage(), ['user_id' => $user->id]);
         }
 
-        // Envoyer aussi le code par SMS (best-effort, en plus de l'email)
-        $smsSent = false;
-        if (!empty($user->phone)) {
-            $smsSent = app(SmsService::class)->sendOtp($user->phone, $otp);
-        }
-
-        if (!$emailSent && !$smsSent) {
-            // Effacer l'OTP si aucun canal n'a pu envoyer le code
+        if (!$emailSent) {
             $user->update(['email_otp_code' => null, 'email_otp_expires_at' => null]);
             return response()->json([
                 'message' => 'Impossible d\'envoyer le code. Veuillez réessayer dans quelques instants.',
@@ -747,7 +687,7 @@ class AuthController extends Controller
         return response()->json([
             'requires_email_otp' => true,
             'user_id'            => $user->id,
-            'message'            => 'Un code de vérification a été envoyé par email' . ($smsSent ? ' et par SMS' : '') . '.',
+            'message'            => 'Un code de vérification a été envoyé par email.',
         ], 200);
     }
 
@@ -956,13 +896,7 @@ class AuthController extends Controller
             Log::error('OTP email send failed: ' . $e->getMessage(), ['user_id' => $user->id]);
         }
 
-        // Envoyer aussi le code par SMS (best-effort, en plus de l'email)
-        $smsSent = false;
-        if (!empty($user->phone)) {
-            $smsSent = app(SmsService::class)->sendOtp($user->phone, $otp);
-        }
-
-        if (!$emailSent && !$smsSent) {
+        if (!$emailSent) {
             $user->update(['email_otp_code' => null, 'email_otp_expires_at' => null]);
             return response()->json(['message' => 'Impossible d\'envoyer le code. Veuillez réessayer.'], 503);
         }

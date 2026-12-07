@@ -1,133 +1,203 @@
-# Déploiement sur Hostinger (hébergement mutualisé) — yeelenfleurdelys.com
+# Mettre le site en ligne sur Hostinger (hébergement mutualisé, sans SSH)
 
-La plateforme est **une seule application Laravel 12** (PHP 8.2+ et MySQL). Le site public,
-l'espace client, les tableaux de bord des établissements et l'administration sont servis par
-Laravel. **Node.js n'est pas nécessaire sur le serveur** : toutes les offres mutualisées Hostinger
-conviennent.
+Tout se fait depuis **hPanel** (le tableau de bord Hostinger) et son **Gestionnaire de fichiers**.
+Aucune ligne de commande sur le serveur : les commandes d'installation sont lancées par une
+**tâche Cron** créée dans hPanel.
 
-| Élément | Adresse |
-|---|---|
-| Site, espaces et API | `https://yeelenfleurdelys.com` (API sous `/api`) |
-| Connexion (tous les comptes) | `https://yeelenfleurdelys.com/auth/login` |
+Compter environ une heure, plus le délai de propagation du domaine (de quelques minutes à 24 h)
+si le domaine vient d'être acheté ou est enregistré ailleurs que chez Hostinger.
 
-## 0. Préparer les fichiers (sur l'ordinateur)
+> Les intitulés des menus hPanel peuvent varier légèrement selon la version : chercher le mot
+> clé indiqué (« Sites web », « Bases de données », « Cron », « SSL »…).
 
-Les styles et scripts sont compilés **avant** l'envoi :
+## Vue d'ensemble
+
+| Étape | Où | Durée |
+|---|---|---|
+| A. Préparer le fichier à envoyer | Sur l'ordinateur | 3 min |
+| B. Ajouter le domaine à l'hébergement | hPanel | 5 min (+ propagation) |
+| C. Choisir la version de PHP | hPanel | 1 min |
+| D. Créer la base de données | hPanel | 3 min |
+| E. Créer l'adresse e-mail d'envoi | hPanel | 3 min |
+| F. Envoyer et extraire les fichiers | Gestionnaire de fichiers | 10 min |
+| G. Compléter le fichier `.env` | Gestionnaire de fichiers | 5 min |
+| H. Lancer l'installation | hPanel → Cron | 5 min |
+| I. Récupérer les mots de passe des comptes | Gestionnaire de fichiers | 2 min |
+| J. Tâches automatiques permanentes | hPanel → Cron | 3 min |
+| K. Activer le HTTPS et vérifier | hPanel + navigateur | 5 min |
+
+---
+
+## A. Préparer le fichier à envoyer (sur l'ordinateur)
+
+Dans le Terminal :
 
 ```bash
-cd plateforme/backend
-npm ci
-npm run build          # produit public/build/
+cd ~/Documents/Projets/yeelenfleurdelys/plateforme
+bash scripts/preparer-hostinger.sh
 ```
 
-À envoyer : le contenu de `backend/` **avec** `public/build/`, **sans** `vendor/`,
-`node_modules/`, `.env`, `storage/logs/*` ni `public/storage` (lien recréé sur le serveur).
+Le script compile les styles, ajoute les bibliothèques PHP et crée
+**`plateforme/deploiement/yeelenfleurdelys.com.zip`** (environ 17 Mo). Il contient deux dossiers :
 
-À refaire après chaque modification de vue ou de style : `npm run build`, puis renvoyer
-`public/build/` (et les fichiers modifiés).
+- `laravel/` : l'application, avec un fichier `.env` de production déjà préparé
+  (clé de chiffrement générée, adresses du site, réglages e-mail Hostinger) ;
+- `public_html/` : ce que voient les visiteurs (styles, icônes, images).
 
-## 1. Base de données (hPanel → Bases de données → MySQL)
+Ce zip contient une clé secrète : ne pas l'envoyer par e-mail ni le mettre sur GitHub
+(le dossier `deploiement/` est exclu de Git).
 
-Créer une base, un utilisateur et un mot de passe. Noter les trois valeurs.
+## B. Ajouter le domaine à l'hébergement (hPanel)
 
-## 2. Envoyer l'application
+1. **Sites web → Ajouter un site web** (ou « Créer un site »).
+2. Choisir **site vide / autre** (pas WordPress, pas le créateur de site).
+3. Saisir le domaine : `yeelenfleurdelys.com`.
+4. **Si le domaine est enregistré ailleurs** (autre registraire) : chez ce registraire, remplacer
+   les serveurs de noms (DNS) par ceux qu'indique hPanel, en général
+   `ns1.dns-parking.com` et `ns2.dns-parking.com`. La propagation prend de quelques minutes à 24 h.
+   On peut continuer les étapes suivantes pendant ce temps.
 
-1. Envoyer le contenu de `backend/` dans `~/domains/yeelenfleurdelys.com/laravel/`
-   (Gestionnaire de fichiers ou SFTP). Le code ne doit **pas** être dans `public_html`.
-2. Faire pointer le domaine sur le dossier `public` de Laravel. En SSH
-   (hPanel → Avancé → Accès SSH) :
+Hostinger crée alors le dossier `domains/yeelenfleurdelys.com/public_html/`.
 
-   ```bash
-   cd ~/domains/yeelenfleurdelys.com
-   mv public_html public_html.ancien      # garder l'ancien contenu le temps de vérifier
-   ln -s laravel/public public_html
+## C. Choisir la version de PHP
+
+**Sites web → Gérer (yeelenfleurdelys.com) → Avancé → Configuration PHP** : choisir **PHP 8.3**
+(8.2 minimum). Enregistrer.
+
+## D. Créer la base de données
+
+**Bases de données → Bases de données MySQL** : créer une base et un utilisateur, avec un mot
+de passe solide. Hostinger ajoute un préfixe, par exemple :
+
+- nom de la base : `u123456789_yfl`
+- utilisateur : `u123456789_yfl`
+- mot de passe : celui que vous avez choisi
+
+Noter ces trois valeurs (elles iront dans le `.env` à l'étape G).
+
+## E. Créer l'adresse e-mail d'envoi
+
+**E-mails → Comptes e-mail** : créer `reservations@yeelenfleurdelys.com` avec un mot de passe.
+C'est l'adresse qui envoie les confirmations de réservation. Noter le mot de passe.
+
+## F. Envoyer et extraire les fichiers (Gestionnaire de fichiers)
+
+1. **Fichiers → Gestionnaire de fichiers**, puis aller dans `domains/yeelenfleurdelys.com/`
+   (le dossier qui **contient** `public_html`, pas `public_html` lui-même).
+2. Ouvrir `public_html/` et **supprimer ce qu'Hostinger y a mis par défaut**
+   (`default.php`, `index.html`…). Revenir dans `domains/yeelenfleurdelys.com/`.
+3. **Téléverser** `yeelenfleurdelys.com.zip` dans `domains/yeelenfleurdelys.com/`.
+4. Clic droit sur le zip → **Extraire**, dans le dossier courant. On obtient :
+
+   ```
+   domains/yeelenfleurdelys.com/
+   ├── laravel/        ← l'application (invisible depuis Internet)
+   └── public_html/    ← le site
    ```
 
-## 3. Installer (SSH)
+5. Supprimer le fichier zip du serveur.
 
-```bash
-cd ~/domains/yeelenfleurdelys.com/laravel
-composer install --no-dev --optimize-autoloader
-cp .env.example .env
-nano .env      # voir les valeurs ci-dessous
-php artisan key:generate
-php artisan migrate --seed --force      # noter les mots de passe affichés : à transmettre au client
-php artisan storage:link
-php artisan config:cache && php artisan route:cache && php artisan view:cache
-```
+## G. Compléter le fichier `.env`
 
-Valeurs `.env` à renseigner :
+Ouvrir `laravel/.env` (clic droit → **Modifier**). Si le fichier n'apparaît pas, activer
+« Afficher les fichiers cachés » dans les réglages du Gestionnaire de fichiers.
+
+Remplacer chaque `A_REMPLIR` :
 
 ```dotenv
-APP_ENV=production
-APP_DEBUG=false
-APP_URL=https://yeelenfleurdelys.com
-FRONTEND_URL=https://yeelenfleurdelys.com
-DB_DATABASE=...  DB_USERNAME=...  DB_PASSWORD=...
-SESSION_DOMAIN=null
-SANCTUM_STATEFUL_DOMAINS=yeelenfleurdelys.com,www.yeelenfleurdelys.com
-MAIL_HOST=smtp.hostinger.com  MAIL_PORT=465  MAIL_SCHEME=smtps
-MAIL_USERNAME=reservations@yeelenfleurdelys.com  MAIL_PASSWORD=...
-MAIL_FROM_ADDRESS=reservations@yeelenfleurdelys.com
-ADMIN_EMAIL=adresse-du-proprietaire@...   # compte administrateur créé par le seeder
+DB_DATABASE=u123456789_yfl          # étape D
+DB_USERNAME=u123456789_yfl          # étape D
+DB_PASSWORD=le-mot-de-passe-de-la-base
+MAIL_PASSWORD=le-mot-de-passe-de-reservations@
+ADMIN_EMAIL=adresse-du-proprietaire@exemple.com   # compte administrateur créé à l'installation
 ```
 
-Paiement en ligne (MaliaPay), WhatsApp Business, SMS et Google Maps : renseigner les clés
-**du client** quand ses comptes sont ouverts. Sans clés, la réservation fonctionne avec
-paiement sur place / garantie et confirmation par e-mail.
+Ne pas toucher à `APP_KEY` (déjà générée). Enregistrer.
 
-Après toute modification du `.env` : `php artisan config:cache`.
+Paiement en ligne (MaliaPay), SMS et Google Maps : leurs clés se renseignent
+plus tard dans ce même fichier, quand les comptes du client sont ouverts. Sans ces clés, la
+réservation fonctionne avec paiement sur place et confirmation par e-mail.
 
-### Modèles WhatsApp à créer chez Meta
+## H. Lancer l'installation (tâche Cron)
 
-Les messages WhatsApp automatiques passent par des **modèles** à créer dans le WhatsApp Manager
-du client (catégorie « Utilitaire », langue « fr »), **exactement sous ces noms** et avec les
-variables dans cet ordre. Tant qu'un modèle n'est pas approuvé, le site se rabat sur l'e-mail.
+Il faut d'abord connaître le **chemin du compte** : il apparaît dans le Gestionnaire de fichiers
+ou dans hPanel (« Détails du compte »), sous la forme `/home/u123456789`.
 
-| Modèle | Variables, dans l'ordre |
+**Avancé → Tâches Cron → Personnalisé**, fréquence **chaque minute**, commande (remplacer
+`u123456789` par votre identifiant) :
+
+```
+/opt/alt/php83/usr/bin/php /home/u123456789/domains/yeelenfleurdelys.com/laravel/artisan site:installer >> /home/u123456789/domains/yeelenfleurdelys.com/laravel/storage/logs/installation.log 2>&1
+```
+
+Enregistrer, attendre **2 minutes**, puis **supprimer cette tâche Cron** (elle n'a besoin de
+tourner qu'une fois).
+
+Ouvrir `laravel/storage/logs/installation.log` : il doit finir par **« Terminé. Le site est à jour. »**
+
+| Message dans le journal | Solution |
 |---|---|
-| `yfl_reservation_confirmee` | {{1}} établissement · {{2}} n° de réservation · {{3}} arrivée · {{4}} départ |
-| `yfl_nouvelle_demande` (au gérant) | {{1}} établissement · {{2}} arrivée · {{3}} départ · {{4}} délai de réponse |
-| `yfl_demande_recue` (au client) | aucune |
-| `yfl_demande_acceptee` | {{1}} établissement · {{2}} arrivée · {{3}} départ · bouton « Payer » vers `https://yeelenfleurdelys.com/paiement/{{1}}` |
-| `yfl_code_verification` | {{1}} code (modèle « Authentification » avec bouton « Copier le code ») |
-| `yfl_alerte_supervision` (équipe) | {{1}} niveau · {{2}} titre · {{3}} détail |
-| `yfl_rapport_megabo` (équipe) | {{1}} date · {{2}} résumé |
+| `Connexion à la base impossible` | Revoir `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` (étape G), puis recréer la tâche Cron. |
+| `Your Composer dependencies require a PHP version >= 8.2` | Le Cron utilise un PHP trop ancien : remplacer `/usr/bin/php` par `/opt/alt/php83/usr/bin/php`. |
+| Fichier `installation.log` absent | Vérifier le chemin `/home/u…` dans la commande. |
 
-## 4. Tâches planifiées (hPanel → Avancé → Tâches Cron, toutes les minutes)
+## I. Récupérer les mots de passe des comptes
+
+Le même fichier `installation.log` contient un tableau **« Comptes créés »** : le compte
+administrateur et un compte gérant par établissement, avec leur mot de passe (affiché une seule fois).
+
+1. Copier ce tableau dans un endroit sûr (gestionnaire de mots de passe).
+2. **Supprimer `installation.log`** du serveur.
+3. Transmettre à chaque gérant ses accès ; chacun change son mot de passe dans
+   Paramètres → Sécurité.
+
+## J. Tâches automatiques permanentes (Cron)
+
+Créer **deux** tâches Cron, fréquence **chaque minute**, qu'on laisse en place :
 
 ```
-cd ~/domains/yeelenfleurdelys.com/laravel && php artisan schedule:run >> /dev/null 2>&1
-cd ~/domains/yeelenfleurdelys.com/laravel && php artisan queue:work --stop-when-empty --max-time=50 >> /dev/null 2>&1
+/opt/alt/php83/usr/bin/php /home/u123456789/domains/yeelenfleurdelys.com/laravel/artisan schedule:run >> /dev/null 2>&1
 ```
 
-## 5. SSL
-
-hPanel → Sécurité → SSL : activer pour `yeelenfleurdelys.com` et `www.yeelenfleurdelys.com`.
-
-Vérifications :
-
-- `https://yeelenfleurdelys.com` affiche l'accueil avec les 4 établissements ;
-- `https://yeelenfleurdelys.com/api/accommodations` renvoie les 4 établissements.
-
-## 6. Mise à jour du site plus tard
-
-```bash
-# sur l'ordinateur
-cd plateforme/backend && npm run build
-# envoyer les fichiers modifiés + public/build/, puis en SSH :
-cd ~/domains/yeelenfleurdelys.com/laravel
-composer install --no-dev --optimize-autoloader     # si composer.json a changé
-php artisan migrate --force
-php artisan config:cache && php artisan route:cache && php artisan view:cache
+```
+/opt/alt/php83/usr/bin/php /home/u123456789/domains/yeelenfleurdelys.com/laravel/artisan queue:work --stop-when-empty --max-time=50 >> /dev/null 2>&1
 ```
 
-## 7. Après la mise en ligne
+La première gère les rappels, annulations automatiques et vérifications de paiement ; la seconde
+envoie les e-mails et messages en attente.
 
-1. Se connecter sur `https://yeelenfleurdelys.com/auth/login` avec le compte administrateur.
-2. Changer tous les mots de passe générés (chaque gérant le fait depuis Paramètres → Sécurité).
-3. Pour chaque établissement : ajouter les photos, compléter les tarifs des résidences Yeelen
-   et activer les chambres.
-4. Relire les mentions légales (Admin → Mentions légales).
-5. Faire une réservation test de bout en bout sur chaque établissement.
-6. Une fois tout vérifié, supprimer `public_html.ancien`.
+## K. Activer le HTTPS et vérifier
+
+1. **Sécurité → SSL** : vérifier que le certificat de `yeelenfleurdelys.com` est actif (Hostinger
+   l'installe en général tout seul une fois le domaine propagé) et activer **Forcer le HTTPS**.
+2. Dans le navigateur, sur téléphone de préférence :
+   - `https://yeelenfleurdelys.com` affiche l'accueil avec les quatre établissements et le logo ;
+   - un établissement → une chambre → le calendrier et le prix s'affichent ;
+   - `https://yeelenfleurdelys.com/auth/login` : connexion avec le compte administrateur.
+
+---
+
+## Mettre à jour le site plus tard
+
+1. Sur l'ordinateur :
+
+   ```bash
+   cd ~/Documents/Projets/yeelenfleurdelys/plateforme
+   bash scripts/preparer-hostinger.sh --maj
+   ```
+
+   Cela crée `deploiement/yeelenfleurdelys.com-maj.zip`, **sans `.env`** : le fichier du serveur
+   n'est pas touché.
+2. Téléverser ce zip dans `domains/yeelenfleurdelys.com/` et l'extraire en **remplaçant** les
+   fichiers existants, puis supprimer le zip.
+3. Recréer pour 2 minutes la tâche Cron de l'étape H (même commande), vérifier la fin de
+   `installation.log`, puis supprimer la tâche. Elle applique les changements de base de
+   données et vide les caches, sans toucher aux établissements ni aux comptes existants.
+
+## Après la mise en ligne
+
+1. Se connecter avec le compte administrateur et changer son mot de passe.
+2. Pour chaque établissement : ajouter les vraies photos, compléter les tarifs des résidences
+   Yeelen et activer les chambres.
+3. Relire les mentions légales (Admin → Mentions légales).
+4. Faire une réservation test de bout en bout sur chaque établissement.

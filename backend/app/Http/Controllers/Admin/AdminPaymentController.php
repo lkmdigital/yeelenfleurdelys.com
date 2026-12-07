@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PaymentController;
-use App\Models\ClientCredit;
 use App\Models\Payment;
 use Illuminate\Http\Request;
 use Illuminate\Database\Eloquent\Builder;
@@ -156,80 +155,6 @@ class AdminPaymentController extends Controller
                 'djamo' => (float) ($byMethod['djamo'] ?? 0),
             ],
         ];
-    }
-
-    /**
-     * Liste des avoirs clients (client_credits), tous utilisateurs confondus.
-     */
-    public function credits(Request $request)
-    {
-        $items = $this->filteredCreditsQuery($request)->paginate($request->get('per_page', 20));
-
-        return response()->json([
-            'data' => $items->items(),
-            'pagination' => [
-                'current_page' => $items->currentPage(),
-                'last_page' => $items->lastPage(),
-                'per_page' => $items->perPage(),
-                'total' => $items->total(),
-            ],
-            'summary' => [
-                'total_available' => (float) ClientCredit::available()->sum('amount'),
-                'total_used' => (float) ClientCredit::where('status', ClientCredit::STATUS_USED)->sum('amount'),
-                'count_available' => ClientCredit::available()->count(),
-            ],
-        ]);
-    }
-
-    /**
-     * Export CSV des avoirs filtrés.
-     */
-    public function exportCreditsCsv(Request $request): StreamedResponse
-    {
-        $credits = $this->filteredCreditsQuery($request)->get();
-        $filename = 'avoirs-' . now()->format('Y-m-d') . '.csv';
-
-        return response()->streamDownload(function () use ($credits) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            fputcsv($out, ['Date', 'Client', 'Email', 'Montant (FCFA)', 'Source', 'Statut', 'Expire le', 'Note']);
-            foreach ($credits as $c) {
-                fputcsv($out, [
-                    optional($c->created_at)->format('Y-m-d H:i'),
-                    $c->user->name ?? '',
-                    $c->user->email ?? '',
-                    $c->amount,
-                    $c->source_type,
-                    $c->status,
-                    optional($c->expires_at)->format('Y-m-d'),
-                    $c->note,
-                ]);
-            }
-            fclose($out);
-        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
-    }
-
-    private function filteredCreditsQuery(Request $request): Builder
-    {
-        $query = ClientCredit::with([
-            'user:id,name,email',
-            'sourceBooking:id,accommodation_id',
-            'sourceBooking.accommodation:id,name',
-        ])->orderByDesc('created_at');
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
-
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->whereHas('user', function ($uq) use ($search) {
-                $uq->where('name', 'like', "%{$search}%")
-                   ->orWhere('email', 'like', "%{$search}%");
-            });
-        }
-
-        return $query;
     }
 
     /**

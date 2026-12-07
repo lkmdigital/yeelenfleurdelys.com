@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Models\Booking;
 use App\Models\Review;
-use App\Services\WhatsAppService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -100,19 +99,6 @@ class SendPostStayReviewLinks extends Command
                         'error' => $e->getMessage(),
                     ]);
                     $this->warn("Erreur envoi e-mail booking #{$booking->id}: " . $e->getMessage());
-                }
-            }
-
-            // WhatsApp : "Comment s'est passé votre séjour chez [établissement] ?" (brief Étape 26).
-            // No-op silencieux si l'intégration WhatsApp n'est pas configurée par l'admin.
-            if ($phone) {
-                $waMessage = sprintf(
-                    "Yeelen & Fleur de Lys — Comment s'est passé votre séjour chez %s ? Donnez votre avis en 2 minutes :\n%s",
-                    $booking->accommodation->name ?? 'votre établissement',
-                    $reviewUrl
-                );
-                if (app(WhatsAppService::class)->sendText($phone, $waMessage)) {
-                    $channelSent = true;
                 }
             }
 

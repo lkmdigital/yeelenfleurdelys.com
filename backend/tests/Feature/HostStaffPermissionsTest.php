@@ -46,7 +46,6 @@ class HostStaffPermissionsTest extends TestCase
         $this->getJson('/api/host/reviews')->assertOk();
         $this->getJson('/api/host/clients')->assertOk();
         $this->getJson('/api/host/profile')->assertOk();
-        $this->getJson('/api/host/withdrawal-requests/balance')->assertOk();
     }
 
     public function test_staff_with_permission_can_access_the_matching_module(): void
@@ -71,12 +70,11 @@ class HostStaffPermissionsTest extends TestCase
         $this->getJson('/api/host/reviews')->assertForbidden();
     }
 
-    public function test_staff_is_always_blocked_from_profile_and_withdrawals_even_with_administrateur_role(): void
+    public function test_staff_is_always_blocked_from_the_owner_profile_even_with_administrateur_role(): void
     {
         $owner = $this->makeOwner();
         // Même un collaborateur "Administrateur" avec toutes les permissions cochées ne
-        // doit jamais accéder aux coordonnées bancaires ni aux retraits (voir
-        // HostProfileController / HostWithdrawalController::assertOwnerOnly()).
+        // doit jamais modifier les coordonnées du propriétaire (voir HostProfileController).
         $staff = User::factory()->create([
             'role' => 'host',
             'staff_owner_id' => $owner->id,
@@ -88,9 +86,6 @@ class HostStaffPermissionsTest extends TestCase
 
         $this->getJson('/api/host/profile')->assertForbidden();
         $this->postJson('/api/host/profile', [])->assertForbidden();
-        $this->getJson('/api/host/withdrawal-requests/balance')->assertForbidden();
-        $this->getJson('/api/host/withdrawal-requests')->assertForbidden();
-        $this->postJson('/api/host/withdrawal-requests', ['amount' => 5000])->assertForbidden();
     }
 
     public function test_inbox_is_accessible_to_any_staff_regardless_of_permissions(): void

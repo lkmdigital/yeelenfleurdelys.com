@@ -322,6 +322,8 @@ class ReviewController extends Controller
      */
     private function awardReviewBonus(Review $review): void
     {
+        return; // PROGRAMME MEMBRE — en veille (à configurer plus tard) : pas de points pour un avis.
+
         $bonus = (int) Setting::get('loyalty_review_bonus', 50);
         if ($bonus <= 0) {
             return;

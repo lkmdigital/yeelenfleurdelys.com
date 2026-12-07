@@ -15,7 +15,6 @@ use App\Services\Ops\Monitor\IncidentManager;
 use App\Services\Ops\Monitor\MonitorCheck;
 use App\Services\Ops\Monitor\MonitorHttp;
 use App\Services\Ops\Monitor\MonitorRunner;
-use App\Services\WhatsAppService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -91,7 +90,7 @@ class OpsMonitoringTest extends TestCase
 
     public function test_a_warning_only_creates_a_minor_incident_that_is_not_notified(): void
     {
-        $alerts = new AlertService($this->createMock(WhatsAppService::class));
+        $alerts = new AlertService();
         Setting::set('ops_alerts_enabled', true, 'boolean');
         Setting::set('ops_alert_phones', '2250161133466', 'string');
         $manager = $this->manager($alerts);
@@ -124,66 +123,27 @@ class OpsMonitoringTest extends TestCase
 
     public function test_alerts_do_nothing_while_disabled(): void
     {
-        $whatsapp = $this->createMock(WhatsAppService::class);
-        $whatsapp->expects($this->never())->method('sendTemplate');
+        Mail::fake();
         $incident = OpsIncident::create(['check_key' => 'k', 'profile' => 'system', 'severity' => 'critical', 'title' => 'T', 'first_seen_at' => now(), 'last_seen_at' => now(), 'last_message' => 'm']);
-        Setting::set('ops_alert_phones', '2250161133466', 'string');
+        Setting::set('ops_alert_emails', 'moi@example.com', 'string');
 
-        (new AlertService($whatsapp))->notifyIncident($incident, 'opened');
+        (new AlertService())->notifyIncident($incident, 'opened');
 
         $this->assertSame(0, OpsAlert::count());
     }
 
-    public function test_critical_alert_goes_to_whatsapp_and_email_and_is_logged_with_a_masked_number(): void
+    public function test_critical_alert_goes_by_email_only(): void
     {
         Mail::fake();
-        $whatsapp = $this->createMock(WhatsAppService::class);
-        $whatsapp->expects($this->once())->method('sendTemplate')->with('2250161133466', AlertService::TEMPLATE, $this->anything())->willReturn(true);
         Setting::set('ops_alerts_enabled', true, 'boolean');
         Setting::set('ops_alert_phones', '2250161133466', 'string');
         Setting::set('ops_alert_emails', 'moi@example.com', 'string');
         $incident = OpsIncident::create(['check_key' => 'k', 'profile' => 'system', 'severity' => 'critical', 'title' => 'Paiement en panne', 'first_seen_at' => now(), 'last_seen_at' => now(), 'last_message' => 'm']);
 
-        (new AlertService($whatsapp))->notifyIncident($incident, 'opened');
+        (new AlertService())->notifyIncident($incident, 'opened');
 
-        $this->assertSame(2, OpsAlert::where('status', 'sent')->count());
-        $this->assertSame('2250…466', OpsAlert::where('channel', 'whatsapp')->value('recipient'));
-    }
-
-    public function test_major_alerts_are_held_back_at_night_but_critical_ones_still_go(): void
-    {
-        $this->travelTo(now('Africa/Abidjan')->setTime(23, 30));
-        $whatsapp = $this->createMock(WhatsAppService::class);
-        $whatsapp->expects($this->once())->method('sendTemplate')->willReturn(true); // seulement le critique
-        Setting::set('ops_alerts_enabled', true, 'boolean');
-        Setting::set('ops_alert_phones', '2250161133466', 'string');
-        $major = OpsIncident::create(['check_key' => 'a', 'profile' => 'system', 'severity' => 'major', 'title' => 'A', 'first_seen_at' => now(), 'last_seen_at' => now(), 'last_message' => 'm']);
-        $critical = OpsIncident::create(['check_key' => 'b', 'profile' => 'system', 'severity' => 'critical', 'title' => 'B', 'first_seen_at' => now(), 'last_seen_at' => now(), 'last_message' => 'm']);
-        $service = new AlertService($whatsapp);
-
-        $service->notifyIncident($major, 'opened');
-        $service->notifyIncident($critical, 'opened');
-
-        $this->assertSame('skipped', OpsAlert::where('ops_incident_id', $major->id)->value('status'));
-        $this->assertSame('sent', OpsAlert::where('ops_incident_id', $critical->id)->value('status'));
-    }
-
-    public function test_whatsapp_alerts_are_capped_per_hour(): void
-    {
-        config(['ops.max_whatsapp_alerts_per_hour' => 2]);
-        $whatsapp = $this->createMock(WhatsAppService::class);
-        $whatsapp->expects($this->exactly(2))->method('sendTemplate')->willReturn(true);
-        Setting::set('ops_alerts_enabled', true, 'boolean');
-        Setting::set('ops_alert_phones', '2250161133466', 'string');
-        $service = new AlertService($whatsapp);
-
-        for ($i = 0; $i < 4; $i++) {
-            $incident = OpsIncident::create(['check_key' => "k$i", 'profile' => 'system', 'severity' => 'critical', 'title' => "T$i", 'first_seen_at' => now(), 'last_seen_at' => now(), 'last_message' => 'm']);
-            $service->notifyIncident($incident, 'opened');
-        }
-
-        $this->assertSame(2, OpsAlert::where('status', 'sent')->count());
-        $this->assertSame(2, OpsAlert::where('status', 'skipped')->count());
+        $this->assertSame(1, OpsAlert::where('status', 'sent')->where('channel', 'email')->count());
+        $this->assertSame(0, OpsAlert::where('channel', 'whatsapp')->count(), 'plus de WhatsApp');
     }
 
     // ── Exécution, signal de vie, parcours API ──────────────────────────────────────────────
@@ -295,20 +255,6 @@ class OpsMonitoringTest extends TestCase
         $this->assertFalse($wrong->contains('Établissement de test'));
         $this->assertSame(2, Accommodation::withoutGlobalScopes()->count());
         $this->assertSame(1, Accommodation::count());
-    }
-
-    public function test_no_real_message_is_ever_sent_to_a_synthetic_number(): void
-    {
-        Setting::set('whatsapp_enabled', true, 'boolean');
-        Setting::set('whatsapp_token', 't', 'string');
-        Setting::set('whatsapp_phone_id', '1', 'string');
-        Http::fake();
-
-        $whatsapp = app(WhatsAppService::class);
-        $this->assertTrue($whatsapp->sendTemplate('+2250000000001', 'x', ['a']));
-        $this->assertTrue($whatsapp->sendText('+2250000000002', 'bonjour'));
-
-        Http::assertNothingSent();
     }
 
     public function test_mail_to_synthetic_addresses_is_cancelled_but_real_addresses_still_receive(): void

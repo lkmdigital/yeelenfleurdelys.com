@@ -4,7 +4,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 
-return Application::configure(basePath: dirname(__DIR__))
+$app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         api: __DIR__.'/../routes/api.php',
         web: __DIR__.'/../routes/web.php',
@@ -65,7 +65,6 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => \App\Http\Middleware\CheckPermission::class,
             'hoststaff' => \App\Http\Middleware\EnsureHostStaffPermission::class,
             'ops.admin' => \App\Http\Middleware\EnsureOpsAdmin::class,
-            'ai.enabled' => \App\Http\Middleware\EnsureAiModuleEnabled::class,
             'web.host' => \App\Http\Middleware\EnsureWebHost::class,
             'web.admin' => \App\Http\Middleware\EnsureWebAdmin::class,
         ]);
@@ -116,3 +115,11 @@ return Application::configure(basePath: dirname(__DIR__))
         });
     })->create();
 
+// Hébergement mutualisé (Hostinger) : l'application est dans domains/<site>/laravel et les
+// fichiers publics dans domains/<site>/public_html. S'il n'y a pas de dossier public/ à côté
+// de l'application, on sert public_html : site, styles compilés et lien « storage » des photos.
+if (!is_dir($app->basePath('public')) && is_dir($publicHtml = dirname($app->basePath()).'/public_html')) {
+    $app->usePublicPath($publicHtml);
+}
+
+return $app;

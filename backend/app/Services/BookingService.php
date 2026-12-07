@@ -7,7 +7,6 @@ use App\Exceptions\InvalidBookingTransitionException;
 use App\Exceptions\RoomNotAvailableException;
 use App\Models\Booking;
 use App\Models\BookingHistory;
-use App\Models\ClientCredit;
 use App\Models\Room;
 use App\Models\RoomAvailability;
 use Carbon\Carbon;
@@ -237,32 +236,6 @@ class BookingService
             \App\Models\NotificationLog::record($booking->id, 'booking_confirmed', 'in_app', 'host', null, false, $e->getMessage());
         }
 
-        // Confirmation par SMS (best-effort, en plus des emails)
-        try {
-            $sms = app(\App\Services\SmsService::class);
-            $sms->sendBookingConfirmationToClient($booking);
-            $sms->sendBookingNotificationToHost($booking);
-            \App\Models\NotificationLog::record($booking->id, 'booking_confirmed', 'sms', 'traveler', $booking->user?->phone, true);
-        } catch (\Throwable $e) {
-            Log::error('Booking confirmation SMS failed', [
-                'booking_id' => $booking->id,
-                'error'      => $e->getMessage(),
-            ]);
-            \App\Models\NotificationLog::record($booking->id, 'booking_confirmed', 'sms', 'traveler', $booking->user?->phone, false, $e->getMessage());
-        }
-
-        // Double confirmation : WhatsApp (best-effort, en plus de l'e-mail)
-        try {
-            app(\App\Services\WhatsAppService::class)->sendBookingConfirmation($booking);
-            \App\Models\NotificationLog::record($booking->id, 'booking_confirmed', 'whatsapp', 'traveler', $booking->user?->phone, true);
-        } catch (\Throwable $e) {
-            Log::error('Booking confirmation WhatsApp failed', [
-                'booking_id' => $booking->id,
-                'error'      => $e->getMessage(),
-            ]);
-            \App\Models\NotificationLog::record($booking->id, 'booking_confirmed', 'whatsapp', 'traveler', $booking->user?->phone, false, $e->getMessage());
-        }
-
         // Notification in-app (database) via queue
         dispatch(new \App\Jobs\SendBookingConfirmation($booking))
             ->onQueue('notifications');
@@ -304,7 +277,6 @@ class BookingService
             ->onQueue('notifications');
 
         return $booking->fresh();
-        // NB : l'avoir voyageur est généré par CancellationPolicyService::onBookingCancelled (appelé par le contrôleur).
     }
 
     /**
@@ -449,23 +421,6 @@ class BookingService
             }
         }
 
-        try {
-            $sms = app(\App\Services\SmsService::class);
-            $sms->sendApprovedPleasePayToClient($booking);
-            \App\Models\NotificationLog::record($booking->id, 'booking_approved', 'sms', 'traveler', $booking->user?->phone, true);
-        } catch (\Throwable $e) {
-            Log::error('Booking approved SMS failed', ['booking_id' => $booking->id, 'error' => $e->getMessage()]);
-            \App\Models\NotificationLog::record($booking->id, 'booking_approved', 'sms', 'traveler', $booking->user?->phone, false, $e->getMessage());
-        }
-
-        try {
-            app(\App\Services\WhatsAppService::class)->sendApprovedPleasePay($booking);
-            \App\Models\NotificationLog::record($booking->id, 'booking_approved', 'whatsapp', 'traveler', $booking->user?->phone, true);
-        } catch (\Throwable $e) {
-            Log::error('Booking approved WhatsApp failed', ['booking_id' => $booking->id, 'error' => $e->getMessage()]);
-            \App\Models\NotificationLog::record($booking->id, 'booking_approved', 'whatsapp', 'traveler', $booking->user?->phone, false, $e->getMessage());
-        }
-
         Log::info('Booking availability approved by host', [
             'booking_id' => $booking->id,
             'actor_id' => $actorId,
@@ -597,7 +552,6 @@ class BookingService
         }
 
         $from = $booking->status;
-        $booking->referralActorId = $actorId;
         $booking->update(['status' => $to->value]);
         $this->logHistory($booking, $from, $to, $action, $actorId, $note, $meta);
     }

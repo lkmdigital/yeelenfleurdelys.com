@@ -205,27 +205,6 @@ class User extends Authenticatable
         return $this->staff_role === 'administrateur' ? HostStaff::PERMISSIONS : [];
     }
 
-    /**
-     * Tout membre (voyageur inscrit, pas un invité ni un partenaire) reçoit son code de parrainage dès la création de son
-     * compte ; un compte existant qui n'en a pas encore en reçoit un à son prochain enregistrement (connexion, profil…).
-     */
-    protected static function booted(): void
-    {
-        static::saving(function (User $user) {
-            if ($user->role === 'user' && !$user->is_guest && empty($user->referral_code)) {
-                $user->referral_code = \App\Services\ReferralCode::generate();
-            }
-        });
-
-        // Parrainage ambassadeur : dès qu'un e-mail est vérifié (code OTP, connexion Google…), l'inscription faite via un
-        // ambassadeur devient « validée » et un ambassadeur désigné à ce nom retrouve son compte. Jamais bloquant.
-        static::saved(function (User $user) {
-            if ($user->wasChanged('email_verified_at') && $user->email_verified_at) {
-                app(\App\Services\PartnerReferralService::class)->safely(fn ($service) => $service->onEmailVerified($user));
-            }
-        });
-    }
-
     public function hasCompleteIdentityDocument(): bool
     {
         $hasSingle = !empty($this->id_document_path);
@@ -234,71 +213,6 @@ class User extends Authenticatable
         return $hasSingle || $hasRectoVerso;
     }
 
-    /** Fichiers fournis pour les types de documents créés par l'admin. */
-    public function hostDocuments()
-    {
-        return $this->hasMany(HostDocument::class);
-    }
-
-    public function hasHostDocument(HostDocumentType $type): bool
-    {
-        if ($type->legacy_column === 'id_document_path') {
-            return $this->hasCompleteIdentityDocument();
-        }
-        if ($type->legacy_column) {
-            return !empty($this->getAttribute($type->legacy_column));
-        }
-
-        return $this->hostDocuments->contains('host_document_type_id', $type->id);
-    }
-
-    /**
-     * Chaque entrée : label, ok, required. Seules les entrées obligatoires pèsent sur
-     * le statut de conformité ; les documents facultatifs sont listés pour information.
-     */
-    public function getComplianceRequirementsAttribute(): array
-    {
-        $documents = [];
-        foreach (HostDocumentType::active() as $type) {
-            $documents[$type->key] = [
-                'label' => $type->label,
-                'ok' => $this->hasHostDocument($type),
-                'required' => $type->is_required,
-            ];
-        }
-        $takeDocument = function (string $key) use (&$documents) {
-            $entry = $documents[$key] ?? null;
-            unset($documents[$key]);
-
-            return $entry ? [$key => $entry] : [];
-        };
-
-        $info = fn (string $label, bool $ok) => ['label' => $label, 'ok' => $ok, 'required' => true];
-
-        $checks = $takeDocument('manager_id_document')
-            + ['manager_id_number' => $info('Numéro de pièce du gérant', !empty($this->id_number))]
-            + ['establishment_number' => $info('Numéro de l\'établissement', !empty($this->phone_fixed))]
-            + ['establishment_whatsapp' => $info('WhatsApp de l\'établissement', !empty($this->whatsapp))]
-            + ['valid_email' => $info('E-mail valide', !empty($this->email) && filter_var($this->email, FILTER_VALIDATE_EMAIL) !== false)]
-            + ['rccm_number' => $info('Numéro RCM', !empty($this->rccm))]
-            + ['tax_number' => $info('Numéro contribuable', !empty($this->tax_account_number))]
-            + $takeDocument('rccm_document')
-            + $takeDocument('operating_license_document')
-            + $takeDocument('tax_document');
-
-        return $checks + $documents;
-    }
-
-    public function getComplianceStatusAttribute(): string
-    {
-        foreach ($this->compliance_requirements as $check) {
-            if ($check['required'] && empty($check['ok'])) {
-                return 'non_conforme';
-            }
-        }
-
-        return 'conforme';
-    }
 
     public function accommodations()
     {
@@ -323,18 +237,6 @@ class User extends Authenticatable
     public function favoriteAccommodations()
     {
         return $this->belongsToMany(Accommodation::class, 'favorites')->withTimestamps();
-    }
-
-    public function subscriptions()
-    {
-        return $this->hasMany(Subscription::class);
-    }
-
-    public function activeSubscriptions()
-    {
-        return $this->hasMany(Subscription::class)
-            ->where('status', 'active')
-            ->where('expires_at', '>=', now());
     }
 
     public function isAdmin(): bool
@@ -481,22 +383,6 @@ class User extends Authenticatable
     public function adminNotes()
     {
         return $this->morphMany(AdminNote::class, 'noteable');
-    }
-
-    /**
-     * Historique de validation (si hôte)
-     */
-    public function hostValidationHistory()
-    {
-        return $this->hasMany(HostValidationHistory::class, 'host_id');
-    }
-
-    /**
-     * Inspections effectuées (si contrôleur)
-     */
-    public function inspections()
-    {
-        return $this->hasMany(Inspection::class, 'inspector_id');
     }
 
     /**

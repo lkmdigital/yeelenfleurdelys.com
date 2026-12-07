@@ -90,12 +90,10 @@ class MonitoringController extends Controller
         return view('ops.monitoring.settings', [
             'enabled' => $alerts->enabled(),
             'megaBoReport' => \App\Services\Ops\MegaBo\MegaBoReport::sendingEnabled(),
-            'megaBoTemplate' => \App\Services\Ops\MegaBo\MegaBoReport::TEMPLATE,
             'phones' => implode("\n", $alerts->phones()),
             'emails' => implode("\n", $alerts->emails()),
             'heartbeatUrl' => config('ops.heartbeat_token') ? url('/ops/heartbeat/' . config('ops.heartbeat_token')) : null,
             'recent' => OpsAlert::orderByDesc('id')->limit(15)->get(),
-            'template' => AlertService::TEMPLATE,
         ]);
     }
 

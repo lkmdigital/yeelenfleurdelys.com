@@ -6,7 +6,6 @@ use App\Enums\BookingStatus;
 use App\Exceptions\PaymentGatewayException;
 use App\Models\Booking;
 use App\Models\Payment;
-use App\Models\Commission;
 use App\Models\Message;
 use App\Models\Setting;
 use App\Services\BookingService;
@@ -32,15 +31,6 @@ class PaymentController extends Controller
     private function generateNumCommande($length = 15)
     {
         return substr(str_shuffle(str_repeat('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ', $length)), 0, $length);
-    }
-
-    /**
-     * Taux de commission plateforme borné entre 8 % et 10 %
-     */
-    private static function getCommissionRateClamped(): float
-    {
-        $rate = (float) Setting::get('commission_rate', 10.00);
-        return max(8.0, min(10.0, $rate));
     }
 
     /**
@@ -159,15 +149,6 @@ class PaymentController extends Controller
                 }
                 $amountToPay = (float) ($guaranteeOpt['amount'] ?? $guaranteeOpt);
                 $paymentPurpose = 'guarantee';
-                // Point laissé ouvert par Yeelen & Fleur de Lys (2026-10-08) : aucun plancher n'est appliqué, le
-                // voyageur paie exactement la garantie annoncée. On trace le cas pour le suivre.
-                if (!PaymentOptionsService::guaranteeCoversCommission($amountToPay, (float) $booking->total_price)) {
-                    \Log::warning('Garantie inférieure à la commission plateforme', [
-                        'booking_id' => $booking->id,
-                        'guarantee' => $amountToPay,
-                        'total_price' => (float) $booking->total_price,
-                    ]);
-                }
             } else {
                 return response()->json(['message' => 'Type de paiement invalide'], 400);
             }
@@ -957,7 +938,7 @@ class PaymentController extends Controller
             $payment = Payment::where('id', $payment->id)->lockForUpdate()->first();
 
             // Idempotence : un paiement déjà confirmé ne repasse jamais en échec, et un webhook rejoué
-            // ne redéclenche ni commission ni e-mails.
+            // ne redéclenche pas les e-mails.
             if ($payment->status === 'completed') {
                 Log::info('Webhook malia-pay: paiement déjà confirmé, notification d\'échec ignorée', [
                     'payment_id' => $payment->id,
@@ -1091,7 +1072,7 @@ class PaymentController extends Controller
      * n'arrive jamais, voir Admin\AdminPaymentController::confirmManually()).
      *
      * Idempotent : un paiement déjà "completed" ne redéclenche jamais une seconde fois
-     * la commission ni les notifications/e-mails de confirmation, quelle que soit la
+     * les notifications/e-mails de confirmation, quelle que soit la
      * source de l'appel.
      *
      * Public (et non une route) pour être appelable depuis Admin\AdminPaymentController —
@@ -1223,16 +1204,14 @@ class PaymentController extends Controller
     }
 
     /**
-     * Répercute un paiement encaissé sur la réservation (montant payé, statut, confirmation) puis, si elle est soldée, enregistre la
-     * commission et envoie les confirmations (sauf `$notify = false`, pour une régularisation après coup). Appelée à la confirmation d'un paiement et par `payments:repair-discounted-full`.
+     * Répercute un paiement encaissé sur la réservation (montant payé, statut, confirmation) puis, si elle est soldée, envoie les
+     * confirmations (sauf `$notify = false`, pour une régularisation après coup). Appelée à la confirmation d'un paiement.
      */
     public function finalizeAfterPayment(Payment $payment, bool $notify = true): Booking
     {
         $booking = $this->updateBookingPaymentState($payment);
 
         if ($booking->payment_status === 'paid') {
-            // Calculer et enregistrer la commission (released_at = null jusqu'au check-in)
-            $this->createCommission($payment);
             if ($notify) {
                 $this->sendBookingCodeNotification($booking);
                 // Envoyer les emails de confirmation hôte + client (avec le bon confirmation_code)
@@ -1268,12 +1247,7 @@ class PaymentController extends Controller
         // montant réellement crédité — un paiement partiel (ou une transaction Malia Pay
         // réelle mais pour un montant sans rapport) aurait pu confirmer une réservation
         // sans qu'elle ait été intégralement réglée.
-        //
-        // Le montant demandé pour un paiement intégral est celui de l'option « payer la totalité » (réduction annoncée, 5 % par défaut) :
-        // exiger 100 % du total_price laissait toute réservation payée au tarif annoncé « en attente » avec un « reste à payer », sans
-        // confirmation, jusqu'à son expiration (constaté en production le 2026-11-15 : 41 800 payés sur 44 000, 26 600 sur 28 000).
         if ($payment->purpose === 'full' && PaymentSettlement::fullPaymentCovers($booking)) {
-            PaymentSettlement::applyFullPaymentDiscount($booking);
             $booking->payment_status = 'paid';
             $booking->expires_at = null;
             $this->markConfirmedIfPending($booking);
@@ -1331,107 +1305,6 @@ class PaymentController extends Controller
     }
 
     /**
-     * Créer une commission pour un paiement
-     * IMPORTANT: Une seule commission par réservation pour éviter les surpaiements
-     */
-    private function createCommission(Payment $payment)
-    {
-        $booking = $payment->booking;
-        $accommodation = $booking->accommodation;
-
-        // Vérifier qu'une commission n'existe pas déjà pour cette réservation
-        // C'est la clé pour éviter les surpaiements : une seule commission par réservation
-        $existingCommission = Commission::where('booking_id', $booking->id)->first();
-
-        if ($existingCommission) {
-            // Une commission existe déjà pour cette réservation
-            // Mettre à jour avec le dernier paiement et recalculer si nécessaire
-            \Log::info('Commission déjà existante pour cette réservation', [
-                'booking_id' => $booking->id,
-                'existing_commission_id' => $existingCommission->id,
-                'payment_id' => $payment->id,
-            ]);
-
-            // Taux de commission plateforme (borné 8–10 %)
-            $commissionRate = self::getCommissionRateClamped();
-
-            // Recalculer la commission basée sur le montant total de la réservation
-            // Base du calcul : le tarif plein de l'hôte (base_price), jamais réduit par
-        // une promo/bon de fidélité voyageur — Yeelen & Fleur de Lys finance cette différence
-        // (retour client 2026-09-02, Partie 2 ; confirmé avec l'utilisateur).
-        // Repli sur total_price pour les réservations créées avant ce champ, afin
-        // de ne pas recalculer rétroactivement des commissions déjà en attente.
-        $bookingAmount = $booking->base_price ?? $booking->total_price;
-            $commissionAmount = ($bookingAmount * $commissionRate) / 100;
-            $hostAmount = $bookingAmount - $commissionAmount;
-
-            // Mettre à jour la commission existante avec les nouvelles valeurs
-            // et associer le dernier paiement qui a complété la réservation
-            $existingCommission->update([
-                'payment_id' => $payment->id, // Associer le dernier paiement
-                'booking_amount' => $bookingAmount,
-                'commission_rate' => $commissionRate,
-                'commission_amount' => $commissionAmount,
-                'host_amount' => $hostAmount,
-                // Ne pas changer le statut si déjà payé
-            ]);
-
-            \Log::info('Commission mise à jour pour éviter le doublon', [
-                'commission_id' => $existingCommission->id,
-                'booking_id' => $booking->id,
-                'host_amount' => $hostAmount,
-            ]);
-
-            return $existingCommission;
-        }
-
-        // Aucune commission n'existe pour cette réservation, créer une nouvelle
-        $commissionRate = self::getCommissionRateClamped();
-
-        // Base du calcul : le tarif plein de l'hôte (base_price), jamais réduit par
-        // une promo/bon de fidélité voyageur — Yeelen & Fleur de Lys finance cette différence
-        // (retour client 2026-09-02, Partie 2 ; confirmé avec l'utilisateur).
-        // Repli sur total_price pour les réservations créées avant ce champ, afin
-        // de ne pas recalculer rétroactivement des commissions déjà en attente.
-        $bookingAmount = $booking->base_price ?? $booking->total_price;
-        $commissionAmount = ($bookingAmount * $commissionRate) / 100;
-        $hostAmount = $bookingAmount - $commissionAmount;
-
-        // Vérifier que le montant total des commissions pour cette réservation ne dépasse pas le montant de la réservation
-        $totalCommissionsForBooking = Commission::where('booking_id', $booking->id)->sum('commission_amount');
-        if ($totalCommissionsForBooking + $commissionAmount > $bookingAmount) {
-            \Log::warning('Tentative de créer une commission qui dépasserait le montant de la réservation', [
-                'booking_id' => $booking->id,
-                'booking_amount' => $bookingAmount,
-                'existing_commissions' => $totalCommissionsForBooking,
-                'new_commission' => $commissionAmount,
-                'total_would_be' => $totalCommissionsForBooking + $commissionAmount,
-            ]);
-            throw new \RuntimeException('Impossible de créer une commission : le montant total dépasserait le montant de la réservation.');
-        }
-
-        $commission = Commission::create([
-            'booking_id' => $booking->id,
-            'payment_id' => $payment->id,
-            'host_id' => $accommodation->host_id,
-            'booking_amount' => $bookingAmount,
-            'commission_rate' => $commissionRate,
-            'commission_amount' => $commissionAmount,
-            'host_amount' => $hostAmount,
-            'status' => 'pending',
-        ]);
-
-        \Log::info('Nouvelle commission créée', [
-            'commission_id' => $commission->id,
-            'booking_id' => $booking->id,
-            'payment_id' => $payment->id,
-            'host_amount' => $hostAmount,
-        ]);
-
-        return $commission;
-    }
-
-    /**
      * Envoyer les emails de confirmation au client et à l'hôte après paiement validé.
      * Le confirmation_code doit déjà être généré à ce stade.
      */
@@ -1481,19 +1354,6 @@ class PaymentController extends Controller
             \App\Models\NotificationLog::record($booking->id, 'booking_confirmed', 'in_app', 'host', null, false, $e->getMessage());
         }
 
-        // Confirmation par SMS (best-effort, en plus des emails)
-        try {
-            $sms = app(\App\Services\SmsService::class);
-            $sms->sendBookingConfirmationToClient($booking);
-            $sms->sendBookingNotificationToHost($booking);
-            \App\Models\NotificationLog::record($booking->id, 'booking_confirmed', 'sms', 'traveler', $booking->user?->phone, true);
-        } catch (\Throwable $e) {
-            Log::error('Booking confirmation SMS failed after payment', [
-                'booking_id' => $booking->id,
-                'error'      => $e->getMessage(),
-            ]);
-            \App\Models\NotificationLog::record($booking->id, 'booking_confirmed', 'sms', 'traveler', $booking->user?->phone, false, $e->getMessage());
-        }
     }
 
     /**

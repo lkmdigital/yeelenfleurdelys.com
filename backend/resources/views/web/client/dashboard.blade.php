@@ -1,10 +1,11 @@
 @php use App\Support\Fmt; $next = $stats['upcoming_bookings'][0] ?? null; @endphp
 <x-layouts.panel space="client" title="Mon espace" :heading="'Bonjour ' . (auth()->user()->first_name ?: auth()->user()->name)">
-    <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+    <div class="grid grid-cols-2 gap-3 sm:gap-4">
         <x-kpi label="Réservations" :value="$stats['total_bookings'] ?? 0" icon="calendar-check" :href="route('client.reservations')" />
         <x-kpi label="Séjours à venir" :value="count($stats['upcoming_bookings'] ?? [])" icon="map-pin" :href="route('client.trips')" />
+        {{-- PROGRAMME MEMBRE (en veille, à configurer plus tard) :
         <x-kpi label="Points fidélité" :value="number_format($loyalty['points_balance'] ?? 0, 0, ',', ' ')" icon="award" :hint="$loyalty['tier']['label'] ?? null" :href="route('client.programme')" />
-        <x-kpi label="Avoirs disponibles" :value="Fmt::price($credit)" icon="wallet" :href="route('client.credits')" />
+        --}}
     </div>
     <div class="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
         <section>

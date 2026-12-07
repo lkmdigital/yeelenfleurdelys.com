@@ -61,13 +61,4 @@ class HostProfileWhatsappTest extends TestCase
         $this->assertSame('+2250700000000', $host->fresh()->whatsapp);
     }
 
-    public function test_compliance_requirements_include_a_valid_email_check(): void
-    {
-        $host = User::factory()->create(['role' => 'host', 'email' => 'contact@hotel-baobab.ci']);
-
-        $requirements = $host->compliance_requirements;
-
-        $this->assertArrayHasKey('valid_email', $requirements);
-        $this->assertTrue($requirements['valid_email']['ok']);
-    }
 }

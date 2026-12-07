@@ -87,16 +87,15 @@ Route::get('/dashboard', fn () => redirect(\App\Support\Nav::home(auth()->user()
 Route::prefix('dashboard/user')->name('client.')->middleware('auth')->controller(WebClient::class)->group(function () {
     Route::get('/', 'dashboard')->name('dashboard');
     // Lien hérité des e-mails « entreprise » (pas d'espace entreprise sur ce site).
-    Route::redirect('/entreprise', '/dashboard/user/programme');
+    Route::redirect('/entreprise', '/dashboard/user/reservations');
     Route::get('/reservations', 'reservations')->name('reservations');
     Route::get('/voyages', 'trips')->name('trips');
     Route::get('/inbox', 'inbox')->name('inbox');
     Route::post('/inbox', 'inboxReply')->name('inbox.reply');
     Route::get('/favoris', 'favorites')->name('favorites');
-    Route::get('/programme', 'programme')->name('programme');
-    Route::post('/programme/voucher', 'claimVoucher')->name('programme.voucher');
+    // PROGRAMME MEMBRE — en veille : Route::get('/programme', 'programme')->name('programme');
+    // PROGRAMME MEMBRE — en veille : Route::post('/programme/voucher', 'claimVoucher')->name('programme.voucher');
     Route::get('/paiements', 'payments')->name('payments');
-    Route::get('/avoirs', 'credits')->name('credits');
     Route::get('/avis', 'reviews')->name('reviews');
     Route::post('/avis', 'storeReview')->name('reviews.store');
     Route::get('/documents', 'documents')->name('documents');
@@ -156,11 +155,19 @@ Route::prefix('dashboard/host')->name('host.')->middleware(['auth', 'web.host'])
         Route::post('/check-in', 'checkIn')->name('checkin');
     });
 
+    Route::controller(Host\WalkInController::class)->prefix('sur-place')->name('walkin')->group(function () {
+        Route::get('/', 'create');
+        Route::post('/', 'store')->middleware('throttle:30,1')->name('.store');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('.show');
+        Route::get('/{id}/etat', 'status')->whereNumber('id')->name('.status');
+    });
+
     Route::controller(Host\ReviewController::class)->group(function () {
         Route::get('/reviews', 'index')->name('reviews');
         Route::post('/reviews/{review}/reply', 'reply')->name('reviews.reply');
     });
 
+    /* PROGRAMME MEMBRE — en veille (promotions et codes promo, à configurer plus tard) :
     Route::controller(Host\PromotionController::class)->prefix('promotions')->name('promotions')->group(function () {
         Route::get('/', 'index');
         Route::post('/', 'store')->name('.store');
@@ -168,13 +175,13 @@ Route::prefix('dashboard/host')->name('host.')->middleware(['auth', 'web.host'])
         Route::post('/{promotion}/toggle', 'toggle')->name('.toggle');
         Route::delete('/{promotion}', 'destroy')->name('.destroy');
     });
+    */
 
     Route::controller(Host\FinanceController::class)->group(function () {
         Route::get('/finances', 'finances')->name('finances');
         Route::get('/stats', 'stats')->name('stats');
-        Route::get('/programme', 'programme')->name('programme');
-        Route::put('/programme', 'updateProgramme')->name('programme.update');
-        Route::post('/finances/withdraw', 'withdraw')->name('finances.withdraw');
+        // PROGRAMME MEMBRE — en veille : Route::get('/programme', 'programme')->name('programme');
+        // PROGRAMME MEMBRE — en veille : Route::put('/programme', 'updateProgramme')->name('programme.update');
     });
 
     Route::controller(Host\StaffController::class)->prefix('staff')->name('staff')->group(function () {
@@ -217,7 +224,7 @@ Route::prefix('dashboard/admin')->name('admin.')->middleware(['auth', 'web.admin
     Route::controller(Admin\UserController::class)->group(function () {
         Route::get('/hosts', 'hosts')->name('hosts');
         Route::get('/hosts/{id}', 'host')->name('hosts.show');
-        Route::post('/hosts/{id}/{action}', 'hostAct')->whereIn('action', ['validate', 'reject', 'suspend'])->name('hosts.act');
+        Route::post('/hosts/{id}/{action}', 'hostAct')->whereIn('action', ['suspend'])->name('hosts.act');
         Route::get('/users', 'index')->name('users');
         Route::get('/users/new', 'create')->name('users.create');
         Route::post('/users', 'store')->name('users.store');
@@ -236,9 +243,9 @@ Route::prefix('dashboard/admin')->name('admin.')->middleware(['auth', 'web.admin
     Route::controller(Admin\ContentController::class)->group(function () {
         Route::get('/reviews', 'reviews')->name('reviews');
         Route::post('/reviews/{id}/{action}', 'reviewAct')->whereIn('action', ['approve', 'hide'])->name('reviews.act');
-        Route::get('/promotions', 'promotions')->name('promotions');
-        Route::post('/promotions/{id}/toggle', 'togglePromotion')->name('promotions.toggle');
-        Route::get('/programme', 'programme')->name('programme');
+        // PROGRAMME MEMBRE — en veille : Route::get('/promotions', 'promotions')->name('promotions');
+        // PROGRAMME MEMBRE — en veille : Route::post('/promotions/{id}/toggle', 'togglePromotion')->name('promotions.toggle');
+        // PROGRAMME MEMBRE — en veille : Route::get('/programme', 'programme')->name('programme');
         Route::get('/juridique', 'legal')->name('legal');
         Route::put('/juridique/{slug}', 'updateLegal')->name('legal.update');
         Route::get('/journal-activite', 'activity')->name('activity');
@@ -248,9 +255,6 @@ Route::prefix('dashboard/admin')->name('admin.')->middleware(['auth', 'web.admin
         Route::get('/comptabilite', 'accounting')->name('accounting');
         Route::get('/paiements', 'payments')->name('payments');
         Route::post('/paiements/{id}/{action}', 'paymentAct')->whereIn('action', ['confirm', 'reconcile'])->name('payments.act');
-        Route::post('/retraits/{id}/{action}', 'withdrawalAct')->whereIn('action', ['approve', 'reject'])->name('withdrawals.act');
-        Route::put('/comptabilite/commission', 'commissionRate')->name('accounting.rate');
-        Route::post('/comptabilite/commissions/payees', 'markCommissionsPaid')->name('accounting.mark-paid');
     });
 
     Route::controller(Admin\SettingsController::class)->group(function () {
