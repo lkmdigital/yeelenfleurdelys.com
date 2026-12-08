@@ -6,10 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\Accommodation;
 use App\Models\Booking;
-use App\Models\Commission;
 use App\Models\Payment;
 use App\Models\Promotion;
-use App\Models\Inspection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -52,19 +50,6 @@ class AdminDashboardController extends Controller
 
         // Hôtes
         $totalHosts = $inPeriod(User::where('role', 'host'))->count();
-        $verifiedHosts = $inPeriod(User::where('role', 'host')->where('profile_verified', true))->count();
-        $pendingHosts = $inPeriod(User::where('role', 'host')->where('profile_verified', false))->count();
-        // Hôtes rejetés : ceux qui ont au moins une validation avec action 'rejected'
-        try {
-            $rejectedHosts = $inPeriod(User::where('role', 'host')
-                ->whereHas('hostValidationHistory', function ($q) {
-                    $q->where('action', 'rejected');
-                }))
-                ->count();
-        } catch (\Throwable $e) {
-            \Log::warning('AdminDashboardController::stats hostValidationHistory: ' . $e->getMessage());
-            $rejectedHosts = 0;
-        }
 
         // Établissements
         $totalAccommodations = $inPeriod(Accommodation::query())->count();
@@ -82,13 +67,6 @@ class AdminDashboardController extends Controller
         $newBookings = Booking::where('created_at', '>=', $startDate)->where('created_at', '<=', $endDate)->count();
         // Réservations modifiées (updated_at > created_at avec écart significatif)
         $modifiedBookings = $inPeriod(Booking::whereRaw('updated_at > DATE_ADD(created_at, INTERVAL 1 MINUTE)'))->count();
-
-        // Comptabilité : commissions et reversements
-        $commissionsDue = (float) $inPeriod(Commission::where('status', 'pending'))->sum('host_amount');
-        $commissionsReversed = (float) $inPeriod(Commission::where('status', 'paid'))->sum('host_amount');
-        $platformCommissionsTotal = (float) $inPeriod(Commission::query())->sum('commission_amount');
-        $platformCommissionsPending = (float) $inPeriod(Commission::where('status', 'pending'))->sum('commission_amount');
-        $platformCommissionsPaid = (float) $inPeriod(Commission::where('status', 'paid'))->sum('commission_amount');
 
         // Promotions actives (à la date du jour)
         $today = Carbon::today();
@@ -112,12 +90,6 @@ class AdminDashboardController extends Controller
         $revenueThisYear = (float) Payment::where('status', 'completed')
             ->whereYear('created_at', $refDate->year)
             ->sum('amount');
-
-        // Inspections
-        $totalInspections = $inPeriod(Inspection::query())->count();
-        $completedInspections = $inPeriod(Inspection::where('status', 'completed'))->count();
-        $approvedInspections = $inPeriod(Inspection::where('result', 'approved'))->count();
-        $rejectedInspections = $inPeriod(Inspection::where('result', 'rejected'))->count();
 
         // KPI : RevPAR, taux d'occupation, prix moyen — sur la période filtrée,
         // ou les 30 derniers jours par défaut.
@@ -194,9 +166,6 @@ class AdminDashboardController extends Controller
                 ],
                 'hosts' => [
                     'total' => $totalHosts,
-                    'verified' => $verifiedHosts,
-                    'pending' => $pendingHosts,
-                    'rejected' => $rejectedHosts,
                 ],
                 'accommodations' => [
                     'total' => $totalAccommodations,
@@ -214,13 +183,6 @@ class AdminDashboardController extends Controller
                     'modified' => $modifiedBookings,
                     'new' => $newBookings,
                 ],
-                'accounting' => [
-                    'commissions_due' => $commissionsDue,
-                    'commissions_reversed' => $commissionsReversed,
-                    'platform_commissions_total' => $platformCommissionsTotal,
-                    'platform_commissions_pending' => $platformCommissionsPending,
-                    'platform_commissions_paid' => $platformCommissionsPaid,
-                ],
                 'promotions' => [
                     'active_count' => $activePromotionsCount,
                 ],
@@ -231,12 +193,6 @@ class AdminDashboardController extends Controller
                     'today' => $revenueToday,
                     'this_month' => $revenueThisMonth,
                     'this_year' => $revenueThisYear,
-                ],
-                'inspections' => [
-                    'total' => $totalInspections,
-                    'completed' => $completedInspections,
-                    'approved' => $approvedInspections,
-                    'rejected' => $rejectedInspections,
                 ],
                 'kpis' => [
                     'revpar' => $revpar,
@@ -464,7 +420,7 @@ class AdminDashboardController extends Controller
     }
 
     /**
-     * Évolution du chiffre d'affaires et des commissions (période filtrée, sinon 12 derniers mois).
+     * Évolution du chiffre d'affaires (période filtrée, sinon 12 derniers mois).
      */
     public function monthlyRevenueTrend(Request $request)
     {
@@ -476,11 +432,6 @@ class AdminDashboardController extends Controller
             ->groupBy('month')
             ->pluck('revenue', 'month');
 
-        $commissionsByMonth = Commission::whereBetween('created_at', [$startDate, $endDate])
-            ->select(DB::raw('DATE_FORMAT(created_at, "%Y-%m") as month'), DB::raw('SUM(commission_amount) as commissions'))
-            ->groupBy('month')
-            ->pluck('commissions', 'month');
-
         $data = [];
         $cursor = $firstMonth->copy();
         for ($i = 0; $i < $months; $i++) {
@@ -488,7 +439,6 @@ class AdminDashboardController extends Controller
             $data[] = [
                 'month' => $key,
                 'revenue' => (float) ($revenueByMonth[$key] ?? 0),
-                'commissions' => (float) ($commissionsByMonth[$key] ?? 0),
             ];
             $cursor->addMonth();
         }

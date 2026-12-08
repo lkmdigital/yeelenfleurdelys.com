@@ -11,10 +11,7 @@ use Illuminate\Notifications\Notification;
  * Notification générique pour les ~11 déclencheurs du programme de fidélité
  * (gain de points, changement de niveau, bon obtenu, bon proche d'expirer,
  * campagne, anniversaire, parrainage, etc.) — un seul message paramétré par
- * `type` plutôt qu'une classe par déclencheur. Canaux web/app (database) +
- * email — le canal WhatsApp est envoyé séparément par LoyaltyService::notify()
- * via WhatsAppService, qui n'est pas un canal Notification standard dans ce
- * projet (voir SendPostStayReviewLinks pour le même principe).
+ * `type` plutôt qu'une classe par déclencheur. Canaux web/app (database) + email.
  */
 class LoyaltyEventNotification extends Notification implements ShouldQueue
 {

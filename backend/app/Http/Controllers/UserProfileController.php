@@ -30,20 +30,6 @@ class UserProfileController extends Controller
             'residence_city'        => 'nullable|string|max:255',
             'nationality'           => 'nullable|string|max:255',
 
-            // Entreprise (corporate)
-            'company_name'          => 'nullable|string|max:255',
-            'company_vat'           => 'nullable|string|max:255',
-            'company_rccm'          => 'nullable|string|max:100',
-            'company_tax_number'    => 'nullable|string|max:100',
-            'company_unique_id'     => 'nullable|string|max:100',
-            'company_sector'        => 'nullable|string|max:255',
-            'company_address'       => 'nullable|string|max:255',
-            'company_city'          => 'nullable|string|max:255',
-            'company_country'       => 'nullable|string|max:255',
-            'company_service'       => 'nullable|string|max:255',
-            'company_project'       => 'nullable|string|max:255',
-            'company_billing_email' => 'nullable|email|max:255',
-
             // Étape 17 — personnel
             'date_of_birth'         => 'nullable|date|before:today',
             'gender'                => 'nullable|in:homme,femme,autre,non_precise',

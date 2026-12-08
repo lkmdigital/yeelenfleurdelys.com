@@ -4,14 +4,12 @@ namespace App\Http\Controllers\Host;
 
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
-use App\Models\Commission;
 use Illuminate\Http\Request;
 
 class HostCheckInController extends Controller
 {
     /**
      * Marquer l'arrivée d'un client (début du séjour) via le code réservation.
-     * À ce moment le montant passe en "revenu disponible" pour l'hôte (released_at sur la commission).
      */
     public function store(Request $request)
     {
@@ -37,12 +35,6 @@ class HostCheckInController extends Controller
 
         $booking->checked_in_at = now();
         $booking->save();
-
-        $commission = Commission::where('booking_id', $booking->id)->first();
-        if ($commission) {
-            $commission->released_at = now();
-            $commission->save();
-        }
 
         return response()->json([
             'message' => 'Arrivée enregistrée. Début du séjour marqué.',

@@ -12,13 +12,10 @@ class ClientController extends Controller
     public function dashboard(Request $request)
     {
         $stats = InternalApi::get('analytics/traveler');
-        $loyalty = InternalApi::get('me/loyalty');
         $notifications = InternalApi::get('me/notifications');
 
         return view('web.client.dashboard', [
             'stats' => $stats->ok() ? $stats->json() : [],
-            'loyalty' => $loyalty->json('data', []),
-            'credit' => (float) InternalApi::get('credits/balance')->json('balance', 0),
             'unread' => (int) $notifications->json('unread_count', 0),
             'notifications' => array_slice($notifications->json('data', []), 0, 5),
         ]);
@@ -90,12 +87,6 @@ class ClientController extends Controller
     {
         $res = InternalApi::get('me/payments');
         return view('web.client.payments', ['payments' => $res->json('data', []), 'total' => (float) $res->json('total_paid', 0)]);
-    }
-
-    public function credits()
-    {
-        $res = InternalApi::get('credits');
-        return view('web.client.credits', ['balance' => (float) $res->json('balance', 0), 'credits' => $res->json('credits.data', [])]);
     }
 
     public function reviews(Request $request)

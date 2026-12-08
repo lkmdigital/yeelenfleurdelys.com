@@ -120,7 +120,6 @@ class AdminBookingController extends Controller
                 $q->latest();
             },
             'history.user:id,name',
-            'clientCredits',
             // "Origine de la remise" (retour client 2026-09-02, Partie 4.3) —
             // absent jusqu'ici du détail admin alors que le lien existe déjà
             // sur le modèle (Booking::promotion / ::loyaltyVoucher).

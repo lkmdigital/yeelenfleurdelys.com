@@ -73,9 +73,6 @@
 
     <table style="margin-top:14px;">
       <tr><td class="muted">Montant total de la réservation</td><td class="r">{{ number_format((float) $booking->total_price, 0, ',', ' ') }} FCFA</td></tr>
-      @if($discount > 0)
-      <tr><td class="muted">Réduction paiement en ligne</td><td class="r green">− {{ number_format($discount, 0, ',', ' ') }} FCFA</td></tr>
-      @endif
       <tr class="total"><td>Montant total payé</td><td class="r green">{{ number_format($paid, 0, ',', ' ') }} FCFA</td></tr>
       <tr><td class="muted">Solde restant{{ $remaining > 0 ? ' (à régler à l\'établissement)' : '' }}</td><td class="r">{{ number_format($remaining, 0, ',', ' ') }} FCFA</td></tr>
     </table>

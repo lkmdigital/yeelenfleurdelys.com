@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Models\Booking;
 use App\Models\RoomAvailability;
-use App\Services\CancellationPolicyService;
 use App\Services\PaymentSettlement;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -102,8 +101,6 @@ class RemindAndCancelUnpaidBookings extends Command
                     // la commande dès la première réservation (jamais vu : tâche non planifiée jusqu'au 2026-10-26).
                     'status' => 'cancelled',
                 ]);
-
-                CancellationPolicyService::onBookingCancelled($booking);
 
                 if ($booking->room_id) {
                     $dates = $this->getDatesBetween($booking->check_in, $booking->check_out);

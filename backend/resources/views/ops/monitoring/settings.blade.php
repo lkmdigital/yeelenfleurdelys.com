@@ -20,20 +20,14 @@
                     <input type="checkbox" name="mega_bo_report" value="1" class="mt-1" {{ $megaBoReport ? 'checked' : '' }}>
                     <span>
                         <span class="font-semibold">Envoyer le rapport quotidien de Mega Bo</span>
-                        <span class="block text-sm text-gray-500">Chaque matin vers 8 h 10 (heure d'Abidjan), aux mêmes destinataires que les alertes. Indépendant de l'interrupteur ci-dessus. Le modèle WhatsApp attendu est <code>{{ $megaBoTemplate }}</code>.</span>
+                        <span class="block text-sm text-gray-500">Chaque matin vers 8 h 10 (heure d'Abidjan), aux mêmes destinataires que les alertes. Indépendant de l'interrupteur ci-dessus.</span>
                     </span>
                 </label>
 
                 <div>
-                    <label class="block font-semibold mb-1" for="phones">Numéros WhatsApp alertés</label>
-                    <textarea id="phones" name="phones" rows="3" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" placeholder="2250161133466">{{ old('phones', $phones) }}</textarea>
-                    <p class="text-xs text-gray-500 mt-1">Un numéro par ligne, avec l'indicatif (225…). Les incidents critiques partent tout de suite ; les « importants » sont mis de côté entre 22 h et 7 h.</p>
-                </div>
-
-                <div>
                     <label class="block font-semibold mb-1" for="emails">Adresses e-mail alertées</label>
                     <textarea id="emails" name="emails" rows="2" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" placeholder="vous@exemple.com">{{ old('emails', $emails) }}</textarea>
-                    <p class="text-xs text-gray-500 mt-1">Second canal : continue de fonctionner même si WhatsApp tombe.</p>
+                    <p class="text-xs text-gray-500 mt-1">Une adresse par ligne.</p>
                 </div>
 
                 <button type="submit" class="px-5 py-2.5 rounded-lg bg-gray-900 text-white font-semibold">Enregistrer</button>
@@ -54,10 +48,6 @@
                 @else
                     <p class="text-amber-700">Jeton non configuré (OPS_HEARTBEAT_TOKEN).</p>
                 @endif
-            </div>
-            <div class="ops-card p-5 text-sm">
-                <h2 class="font-bold mb-2">Modèle WhatsApp</h2>
-                <p class="text-gray-600">Les alertes utilisent le modèle Meta <code>{{ $template }}</code>. Sans lui, elles tentent un texte libre, qui ne passe que dans les 24 h suivant un message de votre part au numéro.</p>
             </div>
         </div>
     </div>

@@ -7,10 +7,7 @@ use App\Models\LoyaltyRewardTier;
 use App\Models\LoyaltyTier;
 use App\Models\LoyaltyVoucher;
 use App\Models\Setting;
-use App\Models\ReferralPartner;
 use App\Services\LoyaltyService;
-use App\Services\PartnerReferralService;
-use App\Services\ReferralCode;
 use Illuminate\Http\Request;
 
 class LoyaltyController extends Controller
@@ -19,15 +16,11 @@ class LoyaltyController extends Controller
 
     /**
      * Tableau de bord "Mon programme fidélité" : niveau, points, progression,
-     * bons disponibles, code de parrainage.
+     * bons disponibles.
      */
     public function show(Request $request)
     {
         $user = $request->user();
-
-        if (empty($user->referral_code)) {
-            $user->update(['referral_code' => ReferralCode::generate()]);
-        }
 
         $tiers = LoyaltyTier::active()->ordered()->get();
         $currentTier = $tiers->firstWhere('key', $user->loyalty_tier);
@@ -82,16 +75,6 @@ class LoyaltyController extends Controller
                 ] : null,
                 'points_lifetime' => $user->loyalty_points_lifetime,
                 'points_balance' => $user->loyalty_points_balance,
-                'referral_code' => $user->referral_code,
-                // Lien d'inscription qui préremplit le code (et que le QR code encode) ; montants réglés par l'administrateur,
-                // pour que le texte affiché au membre ne dise jamais autre chose que ce qui sera crédité.
-                'referral_link' => $user->referral_code ? ReferralCode::link($user->referral_code) : null,
-                'referral_bonus_parrain' => (int) Setting::get('loyalty_referral_bonus_parrain', 50),
-                'referral_bonus_filleul' => (int) Setting::get('loyalty_referral_bonus_filleul', 50),
-                // Ambassadeur désigné par l'administration : lien court traçable (le QR code encode celui-là, pour compter les scans) et chiffres.
-                'ambassador' => $this->ambassadorBlock($user),
-                // Remises de bienvenue encore disponibles (invitations d'ambassadeurs pas encore utilisées sur une réservation).
-                'welcome_discounts' => $this->welcomeDiscounts($user),
                 'reward_tiers' => $rewardTiers,
                 'vouchers' => $vouchers,
                 'active_campaigns' => $activeCampaigns,
@@ -146,38 +129,5 @@ class LoyaltyController extends Controller
         }
 
         return response()->json(['data' => $voucher], 201);
-    }
-
-    private function ambassadorBlock($user): ?array
-    {
-        $partner = ReferralPartner::where('user_id', $user->id)->where('is_active', true)->first();
-        if (!$partner) {
-            return null;
-        }
-        $service = app(PartnerReferralService::class);
-
-        return [
-            'code' => $partner->code,
-            'display_name' => $partner->display_name,
-            'poster_name' => $partner->display_name ?: $user->name,   // « Invitation de … » sur l'affiche
-            'link' => $service->shortLink($partner),
-            'qr_link' => $service->qrLink($partner),
-            'signup_points' => PartnerReferralService::signupPoints(),
-            'booking_points' => PartnerReferralService::bookingPoints(),
-            'discount_percent' => PartnerReferralService::discountPercent(),
-            'stats' => $service->stats($partner),
-        ];
-    }
-
-    private function welcomeDiscounts($user): array
-    {
-        return \App\Models\ReferralPartnerReferral::with('partner:id,display_name,is_active')
-            ->where('user_id', $user->id)
-            ->where('discount_state', \App\Models\ReferralPartnerReferral::DISCOUNT_AVAILABLE)
-            ->whereHas('partner', fn ($q) => $q->where('is_active', true))
-            ->orderBy('id')
-            ->get()
-            ->map(fn ($r) => ['label' => $r->partner->display_name ?: 'Un partenaire Yeelen & Fleur de Lys', 'percent' => PartnerReferralService::discountPercent()])
-            ->all();
     }
 }

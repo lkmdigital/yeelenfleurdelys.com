@@ -41,7 +41,7 @@
                                         <input type="radio" name="payment_type" value="{{ $type }}" @checked(old('payment_type', 'full') === $type) class="mt-1 accent-[rgb(var(--brand))]">
                                         <span class="flex-1">
                                             <span class="flex flex-wrap justify-between gap-2 font-semibold"><span>{{ $o['label'] }}</span><span>{{ Fmt::price($o['amount']) }}</span></span>
-                                            @if (!empty($o['original_amount']) && $o['original_amount'] > $o['amount'])<span class="text-sm text-gray-500 line-through">{{ Fmt::price($o['original_amount']) }}</span>@endif
+                                            
                                             <span class="mt-1 block text-sm text-gray-600 dark:text-gray-400">{{ $o['description'] ?? '' }}</span>
                                             @if (!empty($o['balance_at_hotel']))<span class="mt-1 block text-sm">Solde à régler à l'arrivée : <strong>{{ Fmt::price($o['balance_at_hotel']) }}</strong></span>@endif
                                         </span>

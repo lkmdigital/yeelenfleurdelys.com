@@ -11,7 +11,6 @@ use App\Models\User;
 use App\Services\Ops\MegaBo\MegaBoData;
 use App\Services\Ops\MegaBo\MegaBoReport;
 use App\Services\Ops\MegaBo\MegaBoService;
-use App\Services\WhatsAppService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -142,20 +141,18 @@ class MegaBoTest extends TestCase
         $this->assertSame('B', OpsMegaBoReport::first()->headline);
     }
 
-    public function test_delivery_sends_email_and_whatsapp_template_and_marks_the_report_sent(): void
+    public function test_delivery_sends_email_only_and_marks_the_report_sent(): void
     {
         Mail::fake();
         Setting::set('ops_alert_emails', 'equipe@example.com', 'string', '');
         Setting::set('ops_alert_phones', '2250161133466', 'string', '');
-        $whatsapp = $this->mock(WhatsAppService::class);
-        $whatsapp->shouldReceive('sendTemplate')->once()->withArgs(fn ($to, $tpl, $params) => $tpl === MegaBoReport::TEMPLATE && str_contains($params[1], '12 visiteurs'))->andReturn(true);
 
         $report = OpsMegaBoReport::create(['report_date' => now()->toDateString(), 'headline' => 'Titre', 'summary' => '12 visiteurs hier', 'body' => "## En bref\nOK <script>alert(1)</script>"]);
         $sent = app(MegaBoReport::class)->deliver($report);
 
-        $this->assertSame(2, $sent);
+        $this->assertSame(1, $sent);
         $this->assertNotNull($report->fresh()->sent_at);
-        $this->assertSame(2, OpsAlert::where('type', 'mega_bo')->where('status', 'sent')->count());
+        $this->assertSame(1, OpsAlert::where('type', 'mega_bo')->where('status', 'sent')->count());
         $html = app(MegaBoReport::class)->emailHtml($report);
         $this->assertStringNotContainsString('<script>', $html);   // le HTML éventuel de l'IA est neutralisé
     }
@@ -285,7 +282,6 @@ class MegaBoTest extends TestCase
     public function test_sending_the_report_to_myself_only_emails_me_and_does_not_mark_it_sent_to_the_team(): void
     {
         $this->readyToSend();
-        $this->mock(WhatsAppService::class)->shouldNotReceive('sendTemplate');
 
         $this->postJson('/ops/mega-bo/envoyer', ['audience' => 'me'])->assertOk()->assertJson(['ok' => true, 'sent' => 1]);
 
@@ -297,9 +293,8 @@ class MegaBoTest extends TestCase
     public function test_sending_the_report_to_the_team_reaches_every_recipient_and_marks_it_sent(): void
     {
         $this->readyToSend();
-        $this->mock(WhatsAppService::class)->shouldReceive('sendTemplate')->once()->andReturn(true);
 
-        $this->postJson('/ops/mega-bo/envoyer', ['audience' => 'team'])->assertOk()->assertJson(['ok' => true, 'sent' => 3, 'left' => 4]);
+        $this->postJson('/ops/mega-bo/envoyer', ['audience' => 'team'])->assertOk()->assertJson(['ok' => true, 'sent' => 2, 'left' => 4]);
 
         $this->assertEqualsCanonicalizing(['equipe@example.com', 'client@example.com'], OpsAlert::where('channel', 'email')->pluck('recipient')->all());
         $this->assertNotNull(OpsMegaBoReport::first()->sent_at);
@@ -308,7 +303,6 @@ class MegaBoTest extends TestCase
     public function test_a_recent_report_is_reused_so_previewing_then_sending_does_not_write_it_twice(): void
     {
         $this->readyToSend(1);   // une seule rédaction pour deux envois
-        $this->mock(WhatsAppService::class)->shouldReceive('sendTemplate')->andReturn(true);
 
         $this->postJson('/ops/mega-bo/envoyer', ['audience' => 'me'])->assertOk();
         $this->postJson('/ops/mega-bo/envoyer', ['audience' => 'team'])->assertOk();
@@ -348,7 +342,6 @@ class MegaBoTest extends TestCase
     public function test_mega_bo_can_only_propose_the_send_and_never_sends_by_itself(): void
     {
         Mail::fake();
-        $this->mock(WhatsAppService::class)->shouldNotReceive('sendTemplate');
         $bo = app(MegaBoService::class);
         $tool = new \ReflectionMethod($bo, 'executeTool');
 

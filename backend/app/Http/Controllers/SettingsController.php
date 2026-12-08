@@ -27,14 +27,8 @@ class SettingsController extends Controller
             'maps_provider' => (string) Setting::get('maps_provider', 'osm'),
             'mapbox_token' => (string) Setting::get('mapbox_token', ''),
             'google_maps_api_key' => (string) Setting::get('google_maps_api_key', ''),
-            // Juste le drapeau : jamais le token/phone_id (voir whatsapp_enabled côté admin).
-            // La vérification du numéro à la réservation exige un réglage à part (modèle Meta
-            // « Authentification » approuvé) : activer WhatsApp ne doit pas la rendre obligatoire.
-            'whatsapp_verification_enabled' => (bool) Setting::get('whatsapp_enabled', false)
-                && (bool) Setting::get('whatsapp_otp_enabled', false),
             'languages_enabled' => (array) Setting::get('languages_enabled', ['fr', 'en']),
             // Documents de conformité des partenaires : obligatoires ou facultatifs (réglage du super administrateur).
-            'partner_documents_required' => \App\Services\PartnerDocuments::required(),
             // Module IA : seulement des drapeaux, jamais la clé. `ai_enabled` vaut vrai si l'admin a
             // activé le module ET qu'une clé est renseignée — le site masque tout le reste du temps.
             'ai_enabled' => \App\Services\AiModule::available(),
@@ -68,15 +62,7 @@ class SettingsController extends Controller
             'mapbox_token' => (string) Setting::get('mapbox_token', ''),
             'google_maps_api_key' => (string) Setting::get('google_maps_api_key', ''),
             // WhatsApp Business API (Meta) — sensible, jamais exposé publiquement
-            'whatsapp_enabled' => (bool) Setting::get('whatsapp_enabled', false),
-            'whatsapp_use_templates' => (bool) Setting::get('whatsapp_use_templates', false),
-            'whatsapp_otp_enabled' => (bool) Setting::get('whatsapp_otp_enabled', false),
-            'whatsapp_token' => (string) Setting::get('whatsapp_token', ''),
-            'whatsapp_phone_id' => (string) Setting::get('whatsapp_phone_id', ''),
-            'whatsapp_verify_token' => (string) Setting::get('whatsapp_verify_token', ''),
-            'whatsapp_app_secret' => (string) Setting::get('whatsapp_app_secret', ''),
             // Module IA (Claude/Anthropic) — sensible, jamais exposé publiquement.
-            // Fallback .env géré côté AdminAiAssistantService, pas ici.
             'anthropic_api_key' => (string) Setting::get('anthropic_api_key', ''),
             // Module IA : interrupteur général, modèle, ouverture aux visiteurs non connectés
             'ai_enabled' => \App\Services\AiModule::enabled(),
@@ -92,13 +78,7 @@ class SettingsController extends Controller
             'tourist_tax_enabled' => (bool) Setting::get('tourist_tax_enabled', false),
             'tourist_tax_mode' => (string) Setting::get('tourist_tax_mode', 'fixed'),
             'tourist_tax_amount' => (float) Setting::get('tourist_tax_amount', 0),
-            // Paramètres > Modèles (WhatsApp)
-            'whatsapp_template_confirmation' => (string) Setting::get(
-                'whatsapp_template_confirmation',
-                \App\Services\WhatsAppService::DEFAULT_CONFIRMATION_TEMPLATE
-            ),
             // Paramètres > Facturation
-            'deferred_payment_enabled' => (bool) Setting::get('deferred_payment_enabled', true),
             'billing_company_name' => (string) Setting::get('billing_company_name', ''),
             'billing_rccm' => (string) Setting::get('billing_rccm', ''),
             'billing_ncc' => (string) Setting::get('billing_ncc', ''),
@@ -139,13 +119,6 @@ class SettingsController extends Controller
             'maps_provider' => 'sometimes|string|in:osm,mapbox',
             'mapbox_token' => 'sometimes|nullable|string|max:255',
             'google_maps_api_key' => 'sometimes|nullable|string|max:255',
-            'whatsapp_enabled' => 'sometimes|boolean',
-            'whatsapp_use_templates' => 'sometimes|boolean',
-            'whatsapp_otp_enabled' => 'sometimes|boolean',
-            'whatsapp_token' => 'sometimes|nullable|string|max:1000',
-            'whatsapp_phone_id' => 'sometimes|nullable|string|max:100',
-            'whatsapp_verify_token' => 'sometimes|nullable|string|max:100',
-            'whatsapp_app_secret' => 'sometimes|nullable|string|max:200',
             'anthropic_api_key' => 'sometimes|nullable|string|max:255',
             'ai_enabled' => 'sometimes|boolean',
             'anthropic_model' => ['sometimes', 'nullable', 'string', 'max:80', 'regex:/^claude-[a-z0-9.-]+$/'],
@@ -161,8 +134,6 @@ class SettingsController extends Controller
             'tourist_tax_enabled' => 'sometimes|boolean',
             'tourist_tax_mode' => 'sometimes|string|in:fixed,percentage',
             'tourist_tax_amount' => 'sometimes|numeric|min:0',
-            'whatsapp_template_confirmation' => 'sometimes|string|max:1000',
-            'deferred_payment_enabled' => 'sometimes|boolean',
             'billing_company_name' => 'sometimes|nullable|string|max:191',
             'billing_rccm' => 'sometimes|nullable|string|max:100',
             'billing_ncc' => 'sometimes|nullable|string|max:100',
@@ -242,27 +213,6 @@ class SettingsController extends Controller
             Setting::set('google_maps_api_key', $data['google_maps_api_key'] ?? '', 'string', 'Clé API Google Maps');
         }
 
-        if (array_key_exists('whatsapp_enabled', $data)) {
-            Setting::set('whatsapp_enabled', $data['whatsapp_enabled'], 'boolean', 'WhatsApp Business activé');
-        }
-        if (array_key_exists('whatsapp_use_templates', $data)) {
-            Setting::set('whatsapp_use_templates', $data['whatsapp_use_templates'], 'boolean', 'WhatsApp : envoyer via les modèles approuvés Meta');
-        }
-        if (array_key_exists('whatsapp_otp_enabled', $data)) {
-            Setting::set('whatsapp_otp_enabled', $data['whatsapp_otp_enabled'], 'boolean', 'Vérification du numéro du voyageur par code WhatsApp (réservation)');
-        }
-        if (array_key_exists('whatsapp_token', $data)) {
-            Setting::set('whatsapp_token', $data['whatsapp_token'] ?? '', 'string', 'Token WhatsApp Business API');
-        }
-        if (array_key_exists('whatsapp_verify_token', $data)) {
-            Setting::set('whatsapp_verify_token', $data['whatsapp_verify_token'] ?? '', 'string', 'Jeton de vérification du webhook WhatsApp');
-        }
-        if (array_key_exists('whatsapp_app_secret', $data)) {
-            Setting::set('whatsapp_app_secret', $data['whatsapp_app_secret'] ?? '', 'string', 'Secret de l\'application Meta (signature du webhook WhatsApp)');
-        }
-        if (array_key_exists('whatsapp_phone_id', $data)) {
-            Setting::set('whatsapp_phone_id', $data['whatsapp_phone_id'] ?? '', 'string', 'Phone Number ID WhatsApp');
-        }
         if (array_key_exists('anthropic_api_key', $data)) {
             Setting::set('anthropic_api_key', $data['anthropic_api_key'] ?? '', 'string', 'Clé API Anthropic (Module IA)');
         }
@@ -299,18 +249,6 @@ class SettingsController extends Controller
             Setting::set('tourist_tax_amount', (float) $data['tourist_tax_amount'], 'number', 'Montant/taux taxe de séjour');
         }
 
-        if (array_key_exists('whatsapp_template_confirmation', $data)) {
-            Setting::set(
-                'whatsapp_template_confirmation',
-                $data['whatsapp_template_confirmation'],
-                'string',
-                'Modèle WhatsApp — confirmation de réservation'
-            );
-        }
-
-        if (array_key_exists('deferred_payment_enabled', $data)) {
-            Setting::set('deferred_payment_enabled', $data['deferred_payment_enabled'], 'boolean', 'Paiement différé autorisé');
-        }
 
         if (array_key_exists('billing_company_name', $data)) {
             Setting::set('billing_company_name', $data['billing_company_name'] ?? '', 'string', 'Raison sociale (facturation)');

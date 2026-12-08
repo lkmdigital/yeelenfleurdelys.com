@@ -8,7 +8,6 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\RoomAvailabilityController;
 use App\Http\Controllers\RoomPricePeriodController;
-use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\HostProfileController;
@@ -17,59 +16,39 @@ use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\RevenueController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\AdminHostController;
-use App\Http\Controllers\Admin\AdminHostDocumentTypeController;
-use App\Http\Controllers\HostDocumentController;
 use App\Http\Controllers\Admin\AdminAccommodationController;
 use App\Http\Controllers\Admin\AdminActivityLogController;
-use App\Http\Controllers\Admin\AdminComplianceController;
-use App\Http\Controllers\Admin\PartnerDocumentsSettingController;
-use App\Http\Controllers\Admin\AdminAiController;
-use App\Http\Controllers\Admin\AdminCorporateController;
 use App\Http\Controllers\Admin\AdminLoyaltyController;
-use App\Http\Controllers\Admin\AdminReferralPartnerController;
-use App\Http\Controllers\PartnerReferralController;
 use App\Http\Controllers\Admin\AdminLegalDocumentController;
 use App\Http\Controllers\Admin\AdminPaymentMethodController;
 use App\Http\Controllers\Admin\AdminDiscoveryController;
 use App\Http\Controllers\Admin\AdminPromotionController;
-use App\Http\Controllers\Admin\AdminStrategicController;
 use App\Http\Controllers\Admin\AdminTourismController;
 use App\Http\Controllers\Admin\AdminMarketingController;
-use App\Http\Controllers\Admin\InspectionController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminBookingController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\OAuthController;
-use App\Http\Controllers\ClientCreditController;
-use App\Http\Controllers\CorporateController;
 use App\Http\Controllers\HostStaffController;
 use App\Http\Controllers\IcalSyncController;
-use App\Http\Controllers\BookingWhatsappOtpController;
 use App\Http\Controllers\FavoriteController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\Host\HostReviewController;
 use App\Http\Controllers\Host\HostInboxController;
 use App\Http\Controllers\Host\HostCheckInController;
-use App\Http\Controllers\Host\HostWithdrawalController;
 use App\Http\Controllers\Host\HostClientController;
-use App\Http\Controllers\Host\HostAiController;
-use App\Http\Controllers\Host\HostAiContentController;
 use App\Http\Controllers\Host\HostLoyaltyController;
-use App\Http\Controllers\Admin\AdminWithdrawalController;
 use App\Http\Controllers\AccommodationMessageController;
 use App\Http\Controllers\BookingMessageController;
 use App\Http\Controllers\UserInboxController;
 use App\Http\Controllers\UserProfileController;
 use App\Http\Controllers\LoyaltyController;
-use App\Http\Controllers\TravelerAiController;
 use App\Http\Controllers\DiscoveryController;
 use App\Http\Controllers\MemberNotificationController;
 use App\Http\Controllers\Admin\AdminReviewController;
 use App\Http\Controllers\Admin\AdminTestimonialController;
-use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\TestimonialController;
-use App\Http\Controllers\WhatsAppWebhookController;
 use Illuminate\Support\Facades\Route;
 
 // Public routes
@@ -97,7 +76,7 @@ Route::get('/reviews', [ReviewController::class, 'all']);
 Route::post('/reviews/{id}/react', [ReviewController::class, 'react'])->where('id', '[0-9]+')->middleware('throttle:30,1');
 Route::get('/reviews/booking-by-token/{token}', [ReviewController::class, 'getBookingByToken']);
 Route::post('/reviews/submit-by-token', [ReviewController::class, 'submitByToken'])->middleware('throttle:5,1,review-token');
-Route::get('/accommodations/{id}/promotions', [PromotionController::class, 'index'])->where('id', '[0-9]+');
+// PROGRAMME MEMBRE — en veille : Route::get('/accommodations/{id}/promotions', [PromotionController::class, 'index'])->where('id', '[0-9]+');
 
 // Public room routes (DOIT être avant le middleware auth:sanctum)
 Route::get('/accommodations/{accommodationId}/rooms', [RoomController::class, 'indexPublic'])->where('accommodationId', '[0-9]+');
@@ -110,32 +89,16 @@ Route::get('/payment-methods', [PaymentMethodController::class, 'index']);
 // Webhook pour les notifications de paiement (sans authentification)
 Route::post('/payments/webhook', [PaymentController::class, 'webhook']);
 
-// Webhook WhatsApp Business (Meta) : statuts de livraison des messages. Vérification par jeton (GET),
-// événements signés HMAC (POST) — voir WhatsAppWebhookController.
-Route::get('/whatsapp/webhook', [WhatsAppWebhookController::class, 'verify']);
-Route::post('/whatsapp/webhook', [WhatsAppWebhookController::class, 'receive'])->middleware('throttle:600,1,whatsapp-webhook');
-
 // Paramètres publics (thème, maintenance, etc.)
 Route::get('/settings/public', [SettingsController::class, 'publicSettings']);
 // Fréquentation du site (suivi interne sans cookie, voir VisitRecorder) : public, sans authentification.
 Route::post('/track', [\App\Http\Controllers\TrackController::class, 'store'])->middleware('throttle:90,1,track');
-
-// Assistant IA voyageur des pages publiques (bulle flottante). Ouvert aux visiteurs non
-// connectés si l'admin l'autorise : ils n'ont alors accès qu'aux données publiques, avec un
-// plafond par adresse IP et un plafond quotidien global (voir TravelerAiController::askPublic).
-Route::post('/assistant/ask', [TravelerAiController::class, 'askPublic'])
-    ->middleware(['ai.enabled', 'throttle:8,1,assistant-ask']);
 
 // Documents juridiques publiés (CGV, CGU, politique de confidentialité)
 Route::get('/legal/{slug}', [AdminLegalDocumentController::class, 'publicShow']);
 
 // Booking creation (public - permet les réservations sans authentification)
 Route::post('/bookings', [BookingController::class, 'store'])->middleware('throttle:10,1,booking-store'); // 10 réservations par minute
-
-// Vérification du numéro WhatsApp pendant le tunnel de réservation (brief Étape 8)
-Route::get('/booking/whatsapp-otp/status', [BookingWhatsappOtpController::class, 'status']);
-Route::post('/booking/whatsapp-otp/send', [BookingWhatsappOtpController::class, 'send'])->middleware('throttle:8,1,booking-wa-otp-send');
-Route::post('/booking/whatsapp-otp/verify', [BookingWhatsappOtpController::class, 'verify'])->middleware('throttle:10,1,booking-wa-otp-verify');
 
 // Public booking routes (le contrôleur gère les permissions)
 Route::get('/bookings/{id}', [BookingController::class, 'show']); // Peut être consultée sans authentification
@@ -169,10 +132,6 @@ Route::post('/auth/register-traveler', [AuthController::class, 'registerTraveler
 // Route::post('/auth/register-partner-light', [AuthController::class, 'registerPartnerLight'])->middleware('throttle:10,1,auth-register-partner'); // inscription hôte (légère)
 Route::get('/auth/guest-prefill', [AuthController::class, 'guestPrefill'])->middleware('throttle:20,1,auth-guest-prefill'); // préremplissage depuis compte invité existant
 
-// Parrainage ambassadeur : comptage d'un scan / clic (page /p/{code}) et reconnaissance d'un code à l'inscription
-Route::post('/referral/click', [PartnerReferralController::class, 'click'])->middleware('throttle:30,1,referral-click');
-Route::get('/referral/resolve/{code}', [PartnerReferralController::class, 'resolve'])->where('code', '[A-Za-z0-9]{1,20}')->middleware('throttle:30,1,referral-resolve');
-
 // Email OTP & Password Reset (public)
 Route::post('/auth/send-otp', [AuthController::class, 'sendEmailOtp'])->middleware('throttle:6,1,auth-send-otp'); // laisse renvoyer le code 2-3 fois (mail en retard) sans se bloquer
 Route::post('/auth/verify-otp', [AuthController::class, 'verifyEmailOtp'])->middleware('throttle:10,1,auth-verify-otp');
@@ -196,12 +155,10 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/me', [AuthController::class, 'me']);
 
-        // Documents d'identité/conformité (disque privé) — le propriétaire ou un
-        // admin/contrôleur uniquement, voir SecureDocumentController::authorizeAccess().
+        // Pièces d'identité des clients (disque privé) — le titulaire ou un admin uniquement,
+        // voir SecureDocumentController::authorizeAccess().
         Route::get('/documents/{userId}/{field}', [\App\Http\Controllers\SecureDocumentController::class, 'show'])
             ->where(['userId' => '[0-9]+', 'field' => '[a-z-]+']);
-        Route::get('/documents/{userId}/custom/{typeId}', [\App\Http\Controllers\SecureDocumentController::class, 'showCustom'])
-            ->where(['userId' => '[0-9]+', 'typeId' => '[0-9]+']);
 
         // Profil voyageur (mise à jour + mot de passe + pièces d'identité)
         Route::put('/me/profile', [UserProfileController::class, 'update']);
@@ -215,18 +172,10 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
         Route::post('/me/notifications/{id}/read', [MemberNotificationController::class, 'markAsRead']);
         Route::post('/me/notifications/read-all', [MemberNotificationController::class, 'markAllAsRead']);
 
-        // Module IA — Assistant conversationnel voyageur (doc "MODULE IA YEELEN & FLEUR DE LYS" §3)
-        // Réactivé le 2026-10-09 derrière l'interrupteur admin `ai_enabled` (middleware ai.enabled).
-        // Throttle serré : chaque appel facture l'API Claude.
-        Route::post('/me/ai/ask', [TravelerAiController::class, 'ask'])->middleware(['ai.enabled', 'throttle:15,1,traveler-ai-ask']);
-
         // Programme de fidélité (voyageur)
-        Route::get('/me/loyalty', [LoyaltyController::class, 'show']);
-        Route::get('/me/loyalty/history', [LoyaltyController::class, 'history']);
-        Route::post('/me/loyalty/claim-voucher', [LoyaltyController::class, 'claimVoucher']);
-
-        // Notifications push (OneSignal)
-        Route::post('/notifications/trigger', [NotificationController::class, 'trigger']);
+        // PROGRAMME MEMBRE — en veille : Route::get('/me/loyalty', [LoyaltyController::class, 'show']);
+        // PROGRAMME MEMBRE — en veille : Route::get('/me/loyalty/history', [LoyaltyController::class, 'history']);
+        // PROGRAMME MEMBRE — en veille : Route::post('/me/loyalty/claim-voucher', [LoyaltyController::class, 'claimVoucher']);
 
         // Routes 2FA
         Route::prefix('two-factor')->group(function () {
@@ -256,12 +205,9 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
         // par HostSidebar.tsx (NAV_ITEM_PERMISSION) — le propriétaire (non-staff) passe
         // toujours, quelle que soit la permission demandée (voir EnsureHostStaffPermission).
         Route::middleware('role:host')->group(function () {
-            // Host Profile — réservé au propriétaire (coordonnées bancaires + documents de
-            // conformité), aucune permission staff ne couvre ce module (voir HostProfileController).
+            // Coordonnées du gérant — réservé au propriétaire (voir HostProfileController).
             Route::get('/host/profile', [HostProfileController::class, 'show']);
             Route::post('/host/profile', [HostProfileController::class, 'update']); // POST pour FormData
-            Route::get('/host/documents', [HostDocumentController::class, 'index']);
-            Route::post('/host/documents/{typeId}', [HostDocumentController::class, 'store'])->where('typeId', '[0-9]+');
             Route::post('/host/profile/email/request-change', [HostProfileController::class, 'requestEmailChange']);
             Route::post('/host/profile/email/confirm-change', [HostProfileController::class, 'confirmEmailChange']);
 
@@ -326,6 +272,7 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
             });
 
             // Promotions — permission 'promotions'
+            /* PROGRAMME MEMBRE — en veille (à configurer plus tard) :
             Route::middleware('hoststaff:promotions')->group(function () {
                 Route::get('/accommodations/{accommodationId}/promotions', [PromotionController::class, 'index']);
                 Route::post('/accommodations/{accommodationId}/promotions', [PromotionController::class, 'store']);
@@ -334,6 +281,7 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
                 Route::post('/accommodations/{accommodationId}/promotions/{promotionId}/toggle', [PromotionController::class, 'toggle']);
                 Route::get('/accommodations/{accommodationId}/promotions/{promotionId}/stats', [PromotionController::class, 'stats']);
             });
+            */
 
             // Avis reçus — permission 'reviews'
             Route::middleware('hoststaff:reviews')->group(function () {
@@ -349,20 +297,7 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
             // Suivi du Programme de fidélité (établissement participant) — permission 'stats'
             // (même mapping que /dashboard/host/programme côté frontend, voir HostSidebar.tsx)
             Route::middleware('hoststaff:stats')->group(function () {
-                Route::get('/host/loyalty/stats', [HostLoyaltyController::class, 'stats']);
-            });
-
-            // Module IA — Assistant conversationnel partenaire (doc "MODULE IA YEELEN & FLEUR DE LYS" §2.1)
-            // Module IA — Génération de contenu partenaire (doc "MODULE IA YEELEN & FLEUR DE LYS" §2.2-2.4, §2.10 partiel)
-            // Réactivés le 2026-10-09 derrière l'interrupteur admin `ai_enabled` (middleware ai.enabled).
-            // Throttle serré : chaque appel facture l'API Claude.
-            Route::post('/host/ai/ask', [HostAiController::class, 'ask'])->middleware(['ai.enabled', 'throttle:15,1,host-ai-ask']);
-            Route::prefix('host/ai/content')->middleware(['ai.enabled', 'throttle:15,1,host-ai-content'])->group(function () {
-                Route::post('/accommodation-description', [HostAiContentController::class, 'accommodationDescription']);
-                Route::post('/room-description', [HostAiContentController::class, 'roomDescription']);
-                Route::post('/translate', [HostAiContentController::class, 'translate']);
-                Route::post('/seo-suggestions', [HostAiContentController::class, 'seoSuggestions']);
-                Route::post('/review-reply', [HostAiContentController::class, 'reviewReply']);
+                // PROGRAMME MEMBRE — en veille : Route::get('/host/loyalty/stats', [HostLoyaltyController::class, 'stats']);
             });
 
             // Boîte de réception (messages plateforme et voyageurs) — aucune permission dédiée
@@ -372,15 +307,13 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
             Route::post('/host/inbox', [HostInboxController::class, 'reply']);
             Route::patch('/host/inbox/{id}/read', [HostInboxController::class, 'markRead'])->where('id', '[0-9]+');
 
-            // Check-in client (code réservation → début du séjour, commission released) — permission 'reservations'
+            // Check-in client (code réservation → début du séjour) — permission 'reservations'
             Route::middleware('hoststaff:reservations')->group(function () {
                 Route::post('/host/check-in', [HostCheckInController::class, 'store']);
+                // Réservation sur place (client déjà à la réception) : lien de paiement / QR code ou espèces.
+                Route::post('/host/walk-in-bookings', [\App\Http\Controllers\Host\HostWalkInController::class, 'store'])->middleware('throttle:30,1,host-walk-in');
+                Route::get('/host/walk-in-bookings/{id}', [\App\Http\Controllers\Host\HostWalkInController::class, 'show'])->where('id', '[0-9]+');
             });
-
-            // Demandes de retrait — réservé au propriétaire, voir HostWithdrawalController::assertOwnerOnly()
-            Route::get('/host/withdrawal-requests/balance', [HostWithdrawalController::class, 'availableBalance']);
-            Route::get('/host/withdrawal-requests', [HostWithdrawalController::class, 'index']);
-            Route::post('/host/withdrawal-requests', [HostWithdrawalController::class, 'store']);
 
             // Personnel (collaborateurs : réceptionniste, comptabilité, commercial, housekeeping, maintenance)
             // — déjà sécurisé indépendamment dans HostStaffController::assertCanManageStaff()
@@ -417,25 +350,6 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
     Route::post('/user/inbox', [UserInboxController::class, 'reply']);
     Route::patch('/user/inbox/{id}/read', [UserInboxController::class, 'markRead'])->where('id', '[0-9]+');
 
-    // Avoirs client (espace client)
-    Route::get('/credits', [ClientCreditController::class, 'index']);
-    Route::get('/credits/balance', [ClientCreditController::class, 'balance']);
-
-    // Espace "Mon entreprise" du voyageur Corporate (brief Étapes 21-22)
-    Route::prefix('me/corporate')->group(function () {
-        Route::get('/overview', [CorporateController::class, 'overview']);
-        Route::get('/loyalty', [CorporateController::class, 'loyalty']);
-        Route::get('/expenses', [CorporateController::class, 'expenses']);
-        Route::get('/expenses/export', [CorporateController::class, 'exportExpensesCsv']);
-        Route::post('/collaborators', [CorporateController::class, 'inviteCollaborator'])->middleware('throttle:20,1,corporate-collaborator-invite');
-        Route::put('/collaborators/{collaborator}', [CorporateController::class, 'updateCollaborator']);
-        Route::delete('/collaborators/{collaborator}', [CorporateController::class, 'removeCollaborator']);
-        // Retour client 2026-09-15 : "les membres [...] envoyer des messages à
-        // d'autres membres" — limité aux membres du même compte entreprise.
-        Route::post('/message', [CorporateController::class, 'sendMessageToTeammate'])
-            ->middleware('throttle:30,1,corporate-message');
-    });
-
     // Favoris (espace client)
     Route::get('/favorites', [FavoriteController::class, 'index']);
     Route::get('/favorites/ids', [FavoriteController::class, 'ids']);
@@ -452,12 +366,9 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
     Route::get('/admin/bookings/{id}', [AdminBookingController::class, 'show'])->middleware('role:admin')->where('id', '[0-9]+');
 
     // Revenue
-    Route::get('/revenue/admin', [RevenueController::class, 'adminRevenue'])->middleware('role:admin');
-    Route::get('/revenue/admin/export', [RevenueController::class, 'exportCommissionsCsv'])->middleware('role:admin');
+Route::get('/revenue/admin', [RevenueController::class, 'adminRevenue'])->middleware('role:admin');
+    Route::get('/revenue/admin/export', [RevenueController::class, 'exportPaymentsCsv'])->middleware('role:admin');
     Route::get('/revenue/host', [RevenueController::class, 'hostRevenue'])->middleware(['role:host', 'hoststaff:finances']);
-    Route::get('/revenue/commission-rate', [RevenueController::class, 'getCommissionRate']);
-    Route::put('/revenue/commission-rate', [RevenueController::class, 'updateCommissionRate'])->middleware('role:admin');
-    Route::post('/revenue/commissions/mark-paid', [RevenueController::class, 'markCommissionsPaid'])->middleware('role:admin');
 
     // Reviews
     Route::get('/me/reviews', [ReviewController::class, 'myReviews']);
@@ -465,21 +376,9 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
     Route::post('/reviews', [ReviewController::class, 'store']);
     Route::post('/reviews/{id}/report', [ReviewController::class, 'report'])->where('id', '[0-9]+');
 
-    // Subscriptions
-    Route::get('/subscriptions', [SubscriptionController::class, 'index']);
-    Route::get('/subscriptions/my', [SubscriptionController::class, 'mySubscriptions']);
-    Route::post('/subscriptions', [SubscriptionController::class, 'store']);
-    Route::get('/subscriptions/{id}', [SubscriptionController::class, 'show']);
-    Route::put('/subscriptions/{id}', [SubscriptionController::class, 'update']);
-    Route::post('/subscriptions/{id}/cancel', [SubscriptionController::class, 'cancel']);
-
     // Paramètres globaux (admin)
     Route::get('/settings/admin', [SettingsController::class, 'getAdminSettings'])->middleware('role:admin');
     Route::put('/settings/admin', [SettingsController::class, 'updateAdminSettings'])->middleware('role:admin');
-
-    // Documents des partenaires : obligatoires ou facultatifs (lecture : admin ; modification : super administrateur, vérifié dans le contrôleur)
-    Route::get('/settings/partner-documents', [PartnerDocumentsSettingController::class, 'show'])->middleware('role:admin');
-    Route::put('/settings/partner-documents', [PartnerDocumentsSettingController::class, 'update'])->middleware('role:admin');
 
     // Analytics
     Route::prefix('analytics')->group(function () {
@@ -496,19 +395,13 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
         Route::get('/legal-documents', [AdminLegalDocumentController::class, 'index'])->middleware('role:admin');
         Route::put('/legal-documents/{slug}', [AdminLegalDocumentController::class, 'update'])->middleware('role:admin');
 
-        // Paramètres > Documents à fournir (types obligatoires / facultatifs)
-        Route::get('/host-document-types', [AdminHostDocumentTypeController::class, 'index'])->middleware('role:admin');
-        Route::post('/host-document-types', [AdminHostDocumentTypeController::class, 'store'])->middleware('role:admin');
-        Route::put('/host-document-types/{id}', [AdminHostDocumentTypeController::class, 'update'])->middleware('role:admin')->where('id', '[0-9]+');
-        Route::delete('/host-document-types/{id}', [AdminHostDocumentTypeController::class, 'destroy'])->middleware('role:admin')->where('id', '[0-9]+');
-
         // Paramètres > Facturation (moyens de paiement)
         Route::get('/payment-methods', [AdminPaymentMethodController::class, 'index'])->middleware('role:admin');
         Route::put('/payment-methods/{id}', [AdminPaymentMethodController::class, 'update'])->middleware('role:admin')->where('id', '[0-9]+');
 
         // Promotions (supervision admin des offres créées par les établissements)
-        Route::get('/promotions', [AdminPromotionController::class, 'index'])->middleware('role:admin');
-        Route::post('/promotions/{id}/toggle', [AdminPromotionController::class, 'toggle'])->middleware('role:admin')->where('id', '[0-9]+');
+        // PROGRAMME MEMBRE — en veille : Route::get('/promotions', [AdminPromotionController::class, 'index'])->middleware('role:admin');
+        // PROGRAMME MEMBRE — en veille : Route::post('/promotions/{id}/toggle', [AdminPromotionController::class, 'toggle'])->middleware('role:admin')->where('id', '[0-9]+');
 
         // Découvertes (retour client 2026-09-15) : contenu "Principaux sites à
         // voir" / "Meilleures activités à Abidjan" de l'accueil, remplace les
@@ -543,14 +436,6 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
             Route::delete('/{id}', [AdminTestimonialController::class, 'destroy'])->where('id', '[0-9]+');
         });
 
-        // Tableau stratégique (vue exécutive)
-        Route::prefix('strategic')->middleware('role:admin')->group(function () {
-            Route::get('/rankings', [AdminStrategicController::class, 'rankings']);
-            Route::get('/forecast', [AdminStrategicController::class, 'forecast']);
-            Route::get('/alerts', [AdminStrategicController::class, 'alerts']);
-            Route::get('/geography', [AdminStrategicController::class, 'geography']);
-        });
-
         // Base touristique (cartographie + statistiques plateforme)
         Route::prefix('tourism')->middleware('role:admin')->group(function () {
             Route::get('/map', [AdminTourismController::class, 'map']);
@@ -569,10 +454,8 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
         Route::get('/activity-log', [AdminActivityLogController::class, 'index'])->middleware('role:admin');
         Route::get('/activity-log/actions', [AdminActivityLogController::class, 'actions'])->middleware('role:admin');
 
-        // Conformité documentaire des hôtes
-        Route::get('/compliance', [AdminComplianceController::class, 'index'])->middleware('role:admin');
-
         // Programme de fidélité (admin)
+        /* PROGRAMME MEMBRE — en veille (à configurer plus tard) :
         Route::prefix('loyalty')->middleware('role:admin')->group(function () {
             Route::get('/stats', [AdminLoyaltyController::class, 'stats']);
             Route::get('/tiers', [AdminLoyaltyController::class, 'tiers']);
@@ -587,29 +470,7 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
             Route::get('/vouchers', [AdminLoyaltyController::class, 'vouchers']);
             Route::get('/establishments', [AdminLoyaltyController::class, 'establishments']);
         });
-
-        // Parrainage ambassadeurs (admin)
-        Route::prefix('referral-partners')->middleware('role:admin')->group(function () {
-            Route::get('/', [AdminReferralPartnerController::class, 'index']);
-            Route::post('/', [AdminReferralPartnerController::class, 'store']);
-            Route::get('/{id}', [AdminReferralPartnerController::class, 'show'])->where('id', '[0-9]+');
-            Route::put('/{id}', [AdminReferralPartnerController::class, 'update'])->where('id', '[0-9]+');
-            Route::delete('/{id}', [AdminReferralPartnerController::class, 'destroy'])->where('id', '[0-9]+');
-        });
-
-        // Programme Corporate (admin) — paliers de CA annuel et récompenses figées
-        Route::prefix('corporate')->middleware('role:admin')->group(function () {
-            Route::get('/reward-tiers', [AdminCorporateController::class, 'rewardTiers']);
-            Route::post('/reward-tiers', [AdminCorporateController::class, 'storeRewardTier']);
-            Route::put('/reward-tiers/{id}', [AdminCorporateController::class, 'updateRewardTier'])->where('id', '[0-9]+');
-            Route::get('/annual-rewards', [AdminCorporateController::class, 'annualRewards']);
-        });
-
-        // Module IA — Assistant conversationnel admin (doc "MODULE IA YEELEN & FLEUR DE LYS" §1.1)
-        // Réactivé le 2026-10-09 derrière l'interrupteur admin `ai_enabled` (middleware ai.enabled).
-        // Throttle serré : chaque appel facture l'API Claude.
-        Route::post('/ai/ask', [AdminAiController::class, 'ask'])
-            ->middleware(['ai.enabled', 'role:admin', 'throttle:15,1,admin-ai-ask']);
+        */
 
         // Dashboard & Analytics
         Route::get('/dashboard/stats', [AdminDashboardController::class, 'stats'])
@@ -649,8 +510,6 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
         Route::prefix('hosts')->group(function () {
             Route::get('/', [AdminHostController::class, 'index'])->middleware('permission:hosts.read');
             Route::get('/{id}', [AdminHostController::class, 'show'])->middleware('permission:hosts.read');
-            Route::post('/{id}/validate', [AdminHostController::class, 'validate'])->middleware('permission:hosts.validate');
-            Route::post('/{id}/reject', [AdminHostController::class, 'reject'])->middleware('permission:hosts.reject');
             Route::post('/{id}/suspend', [AdminHostController::class, 'suspend'])->middleware('permission:hosts.suspend');
             Route::post('/{id}/remove-status', [AdminHostController::class, 'removeHostStatus'])->middleware('permission:hosts.remove_status');
             Route::post('/{id}/notes', [AdminHostController::class, 'addNote'])->middleware('permission:hosts.read');
@@ -694,41 +553,10 @@ Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])->w
             })->where(['accommodationId' => '[0-9]+', 'id' => '[0-9]+', 'roomId' => '[0-9]+', 'imageId' => '[0-9]+']);
         });
 
-        // Inspections (Contrôleurs)
-        Route::prefix('inspections')->group(function () {
-            Route::get('/', [InspectionController::class, 'index'])->middleware('permission:inspections.read');
-            Route::post('/', [InspectionController::class, 'store'])->middleware('permission:inspections.create');
-            // Durci suite à l'audit de sécurité externe (2026-09-27, Phase 8) : n'exigeait que
-            // d'être connecté, la restriction réelle (admin/contrôleur) n'était vérifiée qu'à
-            // l'intérieur du contrôleur — jamais exploitable en pratique, mais fragile en cas de
-            // modification future du contrôleur. Alignée sur ses routes voisines.
-            Route::get('/accommodations', [InspectionController::class, 'accommodations'])->middleware('permission:inspections.read');
-            Route::get('/{id}', [InspectionController::class, 'show'])->middleware('permission:inspections.read');
-            Route::get('/{id}/checklist', [InspectionController::class, 'generateChecklist'])->middleware('permission:inspections.read');
-            Route::post('/{id}/start', [InspectionController::class, 'start'])->middleware('permission:inspections.update');
-            Route::post('/{id}/pause', [InspectionController::class, 'pause'])->middleware('permission:inspections.update');
-            Route::post('/{id}/responses', [InspectionController::class, 'addResponse'])->middleware('permission:inspections.update');
-            Route::post('/{id}/complete', [InspectionController::class, 'complete'])->middleware('permission:inspections.complete');
-            Route::post('/{id}/approve', [InspectionController::class, 'approve'])->middleware('permission:inspections.approve');
-            Route::post('/{id}/reject', [InspectionController::class, 'reject'])->middleware('permission:inspections.reject');
-            Route::get('/checklists/list', [InspectionController::class, 'checklists'])->middleware('permission:inspections.read');
-        });
-
-        // Demandes de retrait (admin)
-        Route::prefix('withdrawal-requests')->middleware('role:admin')->group(function () {
-            Route::get('/', [AdminWithdrawalController::class, 'index']);
-            Route::get('/export', [AdminWithdrawalController::class, 'exportCsv']);
-            Route::post('/', [AdminWithdrawalController::class, 'store']);
-            Route::post('/{id}/approve', [AdminWithdrawalController::class, 'approve'])->where('id', '[0-9]+');
-            Route::post('/{id}/reject', [AdminWithdrawalController::class, 'reject'])->where('id', '[0-9]+');
-        });
-
         // Transactions / paiements voyageurs (admin)
         Route::prefix('payments')->middleware('role:admin')->group(function () {
             Route::get('/', [\App\Http\Controllers\Admin\AdminPaymentController::class, 'index']);
             Route::get('/export', [\App\Http\Controllers\Admin\AdminPaymentController::class, 'exportCsv']);
-            Route::get('/credits', [\App\Http\Controllers\Admin\AdminPaymentController::class, 'credits']);
-            Route::get('/credits/export', [\App\Http\Controllers\Admin\AdminPaymentController::class, 'exportCreditsCsv']);
             // Filet de sécurité webhook Malia Pay : liste des paiements "pending" restés
             // bloqués trop longtemps (probable webhook jamais reçu), et confirmation
             // manuelle après vérification par l'admin dans le dashboard marchand Malia Pay.

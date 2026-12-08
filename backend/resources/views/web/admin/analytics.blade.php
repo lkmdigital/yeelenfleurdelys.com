@@ -13,7 +13,7 @@
     <div class="mt-6 grid gap-6 lg:grid-cols-2">
         <section class="card">
             <h2 class="section-title">Revenus et commissions</h2>
-            <div class="mt-4 h-64"><canvas x-data="chart({ type: 'line', labels: @js(array_map(fn ($t) => $m($t['month']), $trend)), datasets: [{ label: 'Revenus', data: @js(array_map(fn ($t) => (float) $t['revenue'], $trend)) }, { label: 'Commissions', data: @js(array_map(fn ($t) => (float) $t['commissions'], $trend)) }] })"></canvas></div>
+            <div class="mt-4 h-64"><canvas x-data="chart({ type: 'line', labels: @js(array_map(fn ($t) => $m($t['month']), $trend)), datasets: [{ label: 'Revenus', data: @js(array_map(fn ($t) => (float) $t['revenue'], $trend)) }] })"></canvas></div>
         </section>
         <section class="card">
             <h2 class="section-title">Taux d’occupation (%)</h2>

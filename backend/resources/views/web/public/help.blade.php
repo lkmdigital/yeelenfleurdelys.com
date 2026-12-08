@@ -1,7 +1,7 @@
 @php
     $topics = [
         ['reserver', 'Réserver', 'Envoyer une demande, la validation du gérant, réserver pour un proche.', 'calendar-check'],
-        ['payer', 'Payer', 'Moyens de paiement, réduction du paiement en ligne, garantie de réservation.', 'credit-card'],
+        ['payer', 'Payer', 'Moyens de paiement, paiement intégral ou garantie de réservation.', 'credit-card'],
         ['annuler', 'Modifier ou annuler', "Annuler avec ou sans compte, refus du gérant, conditions d'annulation.", 'x-circle'],
         ['reservation', 'Ma réservation et mon reçu', 'Retrouver, consulter et imprimer votre réservation et votre reçu.', 'file-text'],
         ['partenaires', 'Gérants', 'Gérer son établissement et répondre aux demandes.', 'building-2'],

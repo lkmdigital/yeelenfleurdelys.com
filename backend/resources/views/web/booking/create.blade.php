@@ -69,14 +69,7 @@
                             <x-input name="email" type="email" label="Adresse e-mail" autocomplete="email" hint="La confirmation et le reçu vous sont envoyés à cette adresse." required />
                             <p class="text-sm text-gray-600">Déjà client ? <a href="{{ route('login', ['redirect' => request()->getRequestUri()]) }}" class="link">Connectez-vous</a> pour retrouver la réservation dans votre espace.</p>
                         @endif
-                        <div class="grid gap-4 sm:grid-cols-2">
-                            <x-input name="phone" type="tel" label="Téléphone (WhatsApp de préférence)" :value="$user?->phone" autocomplete="tel" placeholder="07 00 00 00 00" required />
-                            <x-input name="residence_country" label="Pays de résidence" :value="$user?->residence_country ?? 'Côte d\'Ivoire'" autocomplete="country-name" required />
-                        </div>
-                        <div class="grid gap-4 sm:grid-cols-2">
-                            <x-input name="residence_city" label="Ville" :value="$user?->residence_city" autocomplete="address-level2" />
-                            <x-input name="estimated_arrival_time" type="time" label="Heure d'arrivée prévue" hint="Facultatif" />
-                        </div>
+                        <x-input name="phone" type="tel" label="Téléphone (WhatsApp de préférence)" :value="$user?->phone" autocomplete="tel" placeholder="07 00 00 00 00" required />
                         <label class="flex items-start gap-2.5 text-sm">
                             <input type="hidden" name="booked_for_third_party" value="0">
                             <input type="checkbox" name="booked_for_third_party" value="1" x-model="third" class="mt-0.5 h-4 w-4 accent-[rgb(var(--brand))]">
@@ -91,7 +84,9 @@
                     <section class="card space-y-4">
                         <h2 class="section-title flex items-center gap-2"><span class="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-sm text-white">3</span> Précisions</h2>
                         <x-textarea name="special_requests" label="Demandes particulières" rows="3" hint="Facultatif : heure d'arrivée tardive, lit bébé…" maxlength="1000" />
+                        {{-- PROGRAMME MEMBRE (en veille, à configurer plus tard) :
                         <x-input name="promo_code" label="Code promo" hint="Facultatif" />
+                        --}}
                         <label class="flex items-start gap-2.5 text-sm">
                             <input type="checkbox" name="accept_terms" value="1" @checked(old('accept_terms')) required class="mt-0.5 h-4 w-4 accent-[rgb(var(--brand))]">
                             <span>J'accepte les <a href="{{ route('legal', 'cgv') }}" target="_blank" class="link">conditions générales de vente</a> et la politique d'annulation de l'établissement.</span>
@@ -127,14 +122,8 @@
                 @if ($quote)
                     <dl class="space-y-1.5 border-t border-gray-200 pt-4 text-sm dark:border-gray-800">
                         <div class="flex justify-between"><dt>{{ Fmt::price($quote['effective_price_per_night']) }} × {{ $quote['nights'] }} nuit(s)</dt><dd>{{ Fmt::price($quote['effective_price_per_night'] * $quote['nights']) }}</dd></div>
-                        @if (!empty($quote['long_stay_discount']))
-                            <div class="flex justify-between text-green-700"><dt>{{ $quote['long_stay_discount']['label'] }}</dt><dd>− {{ Fmt::price($quote['long_stay_discount']['discount_amount']) }}</dd></div>
-                        @endif
                         <div class="flex justify-between border-t border-gray-200 pt-2 text-base font-bold dark:border-gray-800"><dt>Total</dt><dd>{{ Fmt::price($quote['total']) }}</dd></div>
                     </dl>
-                    @if (!empty($quote['payment_options']['options']['full']['discount_percent']))
-                        <p class="rounded-lg bg-green-50 p-3 text-sm text-green-800">Payez tout en ligne : {{ $quote['payment_options']['options']['full']['discount_percent'] }} % de réduction ({{ Fmt::price($quote['payment_options']['options']['full']['amount']) }}).</p>
-                    @endif
                 @endif
                 <p class="flex gap-2 text-sm text-gray-600 dark:text-gray-400"><x-icon name="calendar-x" class="mt-0.5 h-4 w-4 shrink-0" /> {{ $hours == 0 ? 'Non remboursable.' : "Annulation gratuite jusqu'à {$hours} h avant l'arrivée." }}</p>
             </aside>

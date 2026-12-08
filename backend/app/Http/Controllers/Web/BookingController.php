@@ -66,7 +66,6 @@ class BookingController extends Controller
             'check_out' => 'required|date|after:check_in',
             'guests' => 'required|integer|min:1',
             'phone' => ['required', 'string', 'max:20', 'regex:/^[\+]?[0-9\s\-\(\)]+$/'],
-            'residence_country' => 'required|string|max:255',
             'special_requests' => 'nullable|string|max:1000',
             'accept_terms' => 'accepted',
         ];
@@ -79,7 +78,6 @@ class BookingController extends Controller
         $request->validate($rules, [
             'phone.required' => 'Indiquez un numéro de téléphone pour être joint par l’établissement.',
             'phone.regex' => 'Le numéro de téléphone ne doit contenir que des chiffres.',
-            'residence_country.required' => 'Indiquez votre pays de résidence.',
             'accept_terms.accepted' => 'Vous devez accepter les conditions générales de vente.',
             'check_out.after' => 'La date de départ doit être après la date d’arrivée.',
         ]);
@@ -92,11 +90,7 @@ class BookingController extends Controller
             'guests' => $request->integer('guests'),
             'children' => $request->integer('children') ?: null,
             'rooms_quantity' => $request->integer('rooms_quantity') > 1 ? $request->integer('rooms_quantity') : null,
-            'estimated_arrival_time' => $request->input('estimated_arrival_time') ?: null,
-            'traveler_type' => 'individual',
-            'residence_country' => $request->input('residence_country'),
-            'residence_city' => $request->input('residence_city') ?: null,
-            'promo_code' => trim((string) $request->input('promo_code')) ?: null,
+            // PROGRAMME MEMBRE — en veille : 'promo_code' => trim((string) $request->input('promo_code')) ?: null,
             'special_requests' => trim((string) $request->input('special_requests')) ?: null,
             'phone' => $request->input('phone'),
         ], fn ($v) => $v !== null);

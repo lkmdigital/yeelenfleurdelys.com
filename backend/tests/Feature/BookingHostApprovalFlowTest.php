@@ -104,26 +104,6 @@ class BookingHostApprovalFlowTest extends TestCase
         $this->getJson('/api/me/notifications')->assertOk()->assertJsonPath('unread_count', 2);
     }
 
-    public function test_corporate_deferred_payment_booking_skips_host_approval_and_has_no_expiry(): void
-    {
-        [$host, $accommodation, $room] = $this->makeRoom();
-        Sanctum::actingAs(User::factory()->create());
-
-        $response = $this->postJson('/api/bookings', array_merge($this->bookingPayload($room), [
-            'traveler_type' => 'corporate',
-            'deferred_payment' => true,
-            'company_name' => 'ACME',
-            'company_country' => "Côte d'Ivoire",
-            'company_city' => 'Abidjan',
-            'company_billing_email' => 'billing@acme.test',
-        ]));
-        $response->assertCreated();
-
-        $booking = Booking::findOrFail($response->json('id'));
-        $this->assertSame(BookingStatus::Pending, $booking->status);
-        $this->assertNull($booking->expires_at);
-    }
-
     public function test_disabling_the_setting_restores_the_old_behavior(): void
     {
         Setting::set('host_approval_required', false, 'boolean');

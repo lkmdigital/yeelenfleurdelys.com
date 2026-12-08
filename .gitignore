@@ -47,3 +47,6 @@ backend/storage/app/public/*
 
 # Fichiers générés par les tests
 backend/storage/framework/testing/
+
+# Paquets prêts à téléverser (contiennent une clé APP_KEY)
+/deploiement/

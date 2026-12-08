@@ -7,8 +7,6 @@ use App\Models\AccommodationImage;
 use App\Models\Room;
 use App\Services\RoomPricingService;
 use App\Services\ImageUploadService;
-use App\Services\HostProfileCompletion;
-use App\Services\PartnerDocuments;
 use App\Support\Security\PublicExposure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -330,8 +328,6 @@ class AccommodationController extends Controller
             // le total de la réservation, donc dans le calcul de la garantie (décision Yeelen & Fleur de Lys
             // 2026-10-08 — le récapitulatif doit annoncer le montant de la page de paiement).
             'extra_breakfast_quantity' => 'nullable|integer|min:0|max:20',
-            // Code d'invitation d'un ambassadeur saisi dans le récapitulatif (remise de bienvenue de 5 % sur la 1re nuitée).
-            'referral_code' => 'nullable|string|max:20',
         ], [
             'check_in.after_or_equal' => "La date d'arrivée doit être aujourd'hui ou dans le futur.",
             'check_out.after' => "La date de départ doit être postérieure à la date d'arrivée.",
@@ -342,23 +338,6 @@ class AccommodationController extends Controller
         $breakfast = (int) ($request->input('extra_breakfast_quantity') ?? 0);
 
         $quote = \App\Services\StayQuoteService::quote($accommodation, $roomId, $request->check_in, $request->check_out, $rooms, $breakfast);
-
-        // Remise de bienvenue du parrainage ambassadeur : affichée et déduite du montant à payer AVANT la réservation.
-        $offer = app(\App\Services\PartnerReferralService::class)
-            ->welcomeDiscount($request->user('sanctum'), $request->input('referral_code'), (float) $quote['effective_price_per_night'], $rooms);
-        $quote['referral_discount'] = null;
-        if ($offer['error']) {
-            $quote['referral_discount'] = ['error' => $offer['error']];
-        } elseif ($offer['amount'] > 0) {
-            $quote = \App\Services\StayQuoteService::quote(
-                $accommodation, $roomId, $request->check_in, $request->check_out, $rooms, $breakfast, $offer['amount']
-            );
-            $quote['referral_discount'] = [
-                'amount' => $offer['amount'],
-                'percent' => $offer['percent'],
-                'label' => 'Invitation de ' . ($offer['partner']->display_name ?: 'notre partenaire'),
-            ];
-        }
 
         return response()->json($quote);
     }
@@ -688,56 +667,11 @@ class AccommodationController extends Controller
 
     public function store(Request $request)
     {
-        // Vérifier que le profil hôte est complet et vérifié — pour un compte staff,
-        // c'est la conformité du PROPRIÉTAIRE qui compte, pas celle du collaborateur.
         $user = $request->user();
-        $complianceUser = $user->isStaff() ? ($user->staffOwner ?? $user) : $user;
         Log::info('Accommodation store request received', [
             'user_id' => $user?->id,
-            'profile_completed' => $complianceUser?->profile_completed,
-            'profile_verified' => $complianceUser?->profile_verified,
-            'payload_preview' => $request->only([
-                'name', 'type', 'city', 'price_per_night', 'max_guests'
-            ]),
+            'payload_preview' => $request->only(['name', 'type', 'city', 'price_per_night', 'max_guests']),
         ]);
-
-        if (PartnerDocuments::required()) {
-            if (!$complianceUser->profile_completed) {
-                Log::warning('Accommodation creation blocked: profile not completed', [
-                    'user_id' => $user->id,
-                ]);
-                return response()->json([
-                    'message' => 'Votre profil doit être complété à 100% avant de pouvoir ajouter un hébergement. Veuillez compléter votre profil dans la section "Profil".',
-                    'profile_completion_required' => true
-                ], 403);
-            }
-
-            if (!$complianceUser->profile_verified) {
-                Log::warning('Accommodation creation blocked: profile awaiting verification', [
-                    'user_id' => $user->id,
-                ]);
-                return response()->json([
-                    'message' => 'Votre profil est en attente de vérification par l\'administrateur. Vous pourrez ajouter des hébergements une fois votre profil vérifié.',
-                    'profile_verification_required' => true
-                ], 403);
-            }
-        } elseif (!($complianceUser->profile_completed && $complianceUser->profile_verified) && HostProfileCompletion::percentage($complianceUser, false) < 100) {
-            // Documents facultatifs (réglage « Documents partenaires ») : ni documents, ni validation par un
-            // administrateur ; seules les informations de contact restent demandées. Un partenaire déjà complet et
-            // vérifié à l'ancienne n'est jamais bloqué par le régime assoupli.
-            Log::warning('Accommodation creation blocked: contact details incomplete', [
-                'user_id' => $user->id,
-            ]);
-            $missing = HostProfileCompletion::missingContactLabels($complianceUser);
-
-            return response()->json([
-                'message' => 'Complétez vos informations de contact dans la section "Profil" avant d\'ajouter un hébergement'
-                    . ($missing ? ' : ' . implode(', ', $missing) . ' (champs marqués d\'une étoile)' : '')
-                    . '. Les documents (pièce d\'identité, RCCM, licence…) sont facultatifs pour le moment.',
-                'profile_completion_required' => true,
-                'missing_fields' => $missing,
-            ], 403);
-        }
 
         $request->validate([
             'name' => 'required|string|max:255',

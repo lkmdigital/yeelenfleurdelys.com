@@ -27,10 +27,8 @@ class UserController extends AdminController
 
     public function hostAct(Request $request, int $id, string $action)
     {
-        $request->validate(['comment' => ($action === 'reject' ? 'required' : 'nullable') . '|string|max:2000'], ['comment.required' => 'Indiquez le motif du refus.']);
-        $res = InternalApi::post("admin/hosts/{$id}/{$action}", array_filter(['comment' => $request->input('comment')]));
-        $done = ['validate' => 'Dossier du gérant validé.', 'reject' => 'Dossier refusé. Le gérant est prévenu.', 'suspend' => 'Gérant suspendu.'][$action];
-        return $res->failBack() ?? back()->with('success', $done);
+        $res = InternalApi::post("admin/hosts/{$id}/{$action}");
+        return $res->failBack() ?? back()->with('success', 'Gérant suspendu.');
     }
 
     public function index(Request $request)

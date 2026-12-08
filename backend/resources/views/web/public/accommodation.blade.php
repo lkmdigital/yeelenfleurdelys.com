@@ -107,23 +107,6 @@
                     </section>
                 @endif
 
-                @if ($quote && ($quote['variants']['enabled'] ?? false))
-                    <section>
-                        <h2 class="section-title">Plans tarifaires</h2>
-                        <div class="mt-3 space-y-2">
-                            @foreach (['base', 'non_refundable', 'modifiable', 'long_stay'] as $k)
-                                @if (!empty($quote['variants'][$k]))
-                                    @php $v = $quote['variants'][$k]; @endphp
-                                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-50 p-3 dark:bg-gray-800/50">
-                                        <span>{{ $v['label'] }}</span>
-                                        <span class="font-semibold">{{ Fmt::price($v['price_per_night']) }} / nuit @if (!empty($v['adjustment_label']))<span class="text-sm font-normal text-green-700">({{ $v['adjustment_label'] }})</span>@endif</span>
-                                    </div>
-                                @endif
-                            @endforeach
-                        </div>
-                    </section>
-                @endif
-
                 <section>
                     <h2 class="section-title">Conditions</h2>
                     <div class="mt-3 grid gap-4 sm:grid-cols-3">

@@ -23,9 +23,7 @@ class ReceiptPdfService
 
             $paid = (float) $payments->sum('amount');
             $total = (float) $booking->total_price;
-            // Paiement intégral en ligne : la réduction est visible, le solde est nul.
-            $discount = ($booking->payment_type === 'full' && $paid < $total) ? $total - $paid : 0.0;
-            $remaining = max(0.0, $total - $paid - $discount);
+            $remaining = max(0.0, $total - $paid);
 
             $reference = $booking->booking_number ?: '#' . $booking->id;
 
@@ -35,7 +33,6 @@ class ReceiptPdfService
                 'payments' => $payments,
                 'reference' => $reference,
                 'paid' => $paid,
-                'discount' => $discount,
                 'remaining' => $remaining,
             ])->setPaper('a4')->output();
         } catch (\Throwable $e) {

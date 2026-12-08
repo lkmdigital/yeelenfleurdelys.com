@@ -26,15 +26,17 @@
                 <x-select name="tourist_tax_mode" label="Calcul de la taxe" :options="['fixed' => 'Montant par nuit et par personne', 'percentage' => 'Pourcentage du séjour']" :value="$s['tourist_tax_mode'] ?? 'fixed'" />
                 <x-input name="tourist_tax_amount" type="number" min="0" step="0.01" label="Montant ou pourcentage" :value="$s['tourist_tax_amount'] ?? 0" required />
             @elseif ($tab === 'paiements')
-                <x-checkbox name="deferred_payment_enabled" label="Autoriser le paiement différé (entreprises)" :checked="$s['deferred_payment_enabled'] ?? false" class="sm:col-span-2" />
+                <p class="text-sm text-gray-600 sm:col-span-2 dark:text-gray-400">Activez ou désactivez ci-dessous les moyens de paiement proposés aux clients.</p>
+            {{-- PROGRAMME MEMBRE — en veille (onglet Fidélité) :
             @else
                 <x-input name="loyalty_points_per_fcfa" type="number" min="0" step="0.001" label="Points gagnés par FCFA dépensé" :value="$s['loyalty_points_per_fcfa'] ?? 0" required />
                 <x-input name="loyalty_voucher_validity_days" type="number" min="0" label="Validité des bons (jours)" :value="$s['loyalty_voucher_validity_days'] ?? 0" required />
                 <x-input name="loyalty_first_booking_bonus" type="number" min="0" label="Bonus première réservation (points)" :value="$s['loyalty_first_booking_bonus'] ?? 0" required />
                 <x-input name="loyalty_birthday_bonus" type="number" min="0" label="Bonus anniversaire (points)" :value="$s['loyalty_birthday_bonus'] ?? 0" required />
                 <x-input name="loyalty_review_bonus" type="number" min="0" label="Bonus avis publié (points)" :value="$s['loyalty_review_bonus'] ?? 0" required />
+            --}}
             @endif
-            <div class="sm:col-span-2"><button class="btn-primary" type="submit">Enregistrer</button></div>
+            @if ($tab !== 'paiements')<div class="sm:col-span-2"><button class="btn-primary" type="submit">Enregistrer</button></div>@endif
         </form>
 
         @if ($tab === 'paiements')
@@ -53,6 +55,6 @@
                 </ul>
             </section>
         @endif
-        <p class="text-xs text-gray-500">Les clés techniques (WhatsApp, cartes, paiement, IA) ne sont pas affichées ici pour ne jamais apparaître à l’écran ; leur réglage est fait par l’équipe technique.</p>
+        <p class="text-xs text-gray-500">Les clés techniques (cartes, paiement, IA) ne sont pas affichées ici pour ne jamais apparaître à l’écran ; leur réglage est fait par l’équipe technique.</p>
     </div>
 </x-layouts.panel>

@@ -56,7 +56,6 @@
                 <div class="flex justify-between"><span class="text-gray-500">Total</span><span class="font-semibold tabular-nums">{{ Fmt::price($b['total_price']) }}</span></div>
                 <div class="flex justify-between"><span class="text-gray-500">Payé</span><span class="tabular-nums">{{ Fmt::price($paid) }}</span></div>
                 @if ((float) ($b['refund_amount'] ?? 0) > 0)<div class="flex justify-between"><span class="text-gray-500">Remboursé</span><span class="tabular-nums">{{ Fmt::price($b['refund_amount']) }}</span></div>@endif
-                @if ((float) ($b['credit_amount'] ?? 0) > 0)<div class="flex justify-between"><span class="text-gray-500">Avoir</span><span class="tabular-nums">{{ Fmt::price($b['credit_amount']) }}</span></div>@endif
                 <div class="flex justify-between"><span class="text-gray-500">Statut</span><span>{{ Fmt::paymentStatus($b['payment_status'], $b['display_payment_status_label'] ?? null) }}</span></div>
             </section>
             <section class="card space-y-3">

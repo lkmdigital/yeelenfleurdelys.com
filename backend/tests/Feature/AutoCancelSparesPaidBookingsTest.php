@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /**
- * Entre le 11 et le 15 novembre 2026, 7 réservations payées au tarif de paiement intégral (réduction comprise) ont été annulées
- * automatiquement « faute de paiement ». Une réservation dont les paiements couvrent le prix n'est plus jamais annulée automatiquement.
+ * Une réservation dont les paiements couvrent le prix n'est jamais annulée automatiquement « faute de paiement », même si son statut
+ * n'a pas été mis à jour.
  */
 class AutoCancelSparesPaidBookingsTest extends TestCase
 {
@@ -31,7 +31,7 @@ class AutoCancelSparesPaidBookingsTest extends TestCase
         $booking = Booking::factory()->for(User::factory()->create(['role' => 'user']))->create(array_merge([
             'accommodation_id' => Accommodation::factory()->create(['status' => 'published'])->id,
             'status' => 'pending', 'payment_status' => 'pending', 'total_price' => 44000, 'base_price' => 44000,
-            'amount_paid' => $paid, 'payment_type' => 'full', 'deposit_amount' => 41800,
+            'amount_paid' => $paid, 'payment_type' => 'full', 'deposit_amount' => 44000,
             'expires_at' => now()->subHour(), 'room_id' => null,
             'check_in' => now()->addDays(3)->toDateString(), 'check_out' => now()->addDays(5)->toDateString(),
         ], $overrides));
@@ -45,9 +45,9 @@ class AutoCancelSparesPaidBookingsTest extends TestCase
         return $booking;
     }
 
-    public function test_an_expired_booking_already_paid_at_the_announced_amount_is_not_cancelled(): void
+    public function test_an_expired_booking_already_paid_in_full_is_not_cancelled(): void
     {
-        $paid = $this->unpaid(41800);
+        $paid = $this->unpaid(44000);
         $partial = $this->unpaid(20000);
         $nothing = $this->unpaid(0);
 
@@ -60,7 +60,7 @@ class AutoCancelSparesPaidBookingsTest extends TestCase
 
     public function test_the_day_before_arrival_cancellation_also_spares_a_paid_booking_and_sends_it_no_reminder(): void
     {
-        $paid = $this->unpaid(41800, ['expires_at' => null, 'check_in' => now()->addDay()->toDateString(), 'check_out' => now()->addDays(2)->toDateString()]);
+        $paid = $this->unpaid(44000, ['expires_at' => null, 'check_in' => now()->addDay()->toDateString(), 'check_out' => now()->addDays(2)->toDateString()]);
         $unpaid = $this->unpaid(0, ['expires_at' => null, 'check_in' => now()->addDay()->toDateString(), 'check_out' => now()->addDays(2)->toDateString()]);
 
         $this->artisan('bookings:remind-cancel-unpaid')->assertSuccessful();
@@ -71,7 +71,7 @@ class AutoCancelSparesPaidBookingsTest extends TestCase
 
     public function test_a_paid_booking_is_not_reminded_to_pay(): void
     {
-        $paid = $this->unpaid(41800, ['expires_at' => null, 'created_at' => now()->subDays(3)]);
+        $paid = $this->unpaid(44000, ['expires_at' => null, 'created_at' => now()->subDays(3)]);
 
         $this->artisan('bookings:remind-cancel-unpaid')->assertSuccessful();
 

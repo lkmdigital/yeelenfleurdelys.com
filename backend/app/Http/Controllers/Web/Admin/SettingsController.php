@@ -6,12 +6,13 @@ use App\Support\InternalApi;
 use Illuminate\Http\Request;
 
 /**
- * Paramètres généraux. Les clés d'API (WhatsApp, cartes, IA) ne sont pas affichées ici :
+ * Paramètres généraux. Les clés d'API (cartes, paiement, IA) ne sont pas affichées ici :
  * elles restent modifiables uniquement par l'API, pour ne jamais apparaître dans une page.
  */
 class SettingsController extends AdminController
 {
-    public const TABS = ['general' => 'Général', 'facturation' => 'Facturation et taxes', 'paiements' => 'Moyens de paiement', 'fidelite' => 'Fidélité'];
+    public const TABS = ['general' => 'Général', 'facturation' => 'Facturation et taxes', 'paiements' => 'Moyens de paiement'];
+    // PROGRAMME MEMBRE — en veille : remettre 'fidelite' => 'Fidélité' dans TABS et le bloc 'fidelite' de FIELDS ci-dessous.
 
     private const FIELDS = [
         'general' => [
@@ -33,9 +34,8 @@ class SettingsController extends AdminController
             'tourist_tax_mode' => 'required|in:fixed,percentage',
             'tourist_tax_amount' => 'required|numeric|min:0',
         ],
-        'paiements' => [
-            'deferred_payment_enabled' => 'boolean',
-        ],
+        'paiements' => [],
+        /* PROGRAMME MEMBRE — en veille
         'fidelite' => [
             'loyalty_points_per_fcfa' => 'required|numeric|min:0',
             'loyalty_first_booking_bonus' => 'required|integer|min:0',
@@ -43,6 +43,7 @@ class SettingsController extends AdminController
             'loyalty_review_bonus' => 'required|integer|min:0',
             'loyalty_voucher_validity_days' => 'required|integer|min:0',
         ],
+        */
     ];
 
     public function index(?string $tab = null)

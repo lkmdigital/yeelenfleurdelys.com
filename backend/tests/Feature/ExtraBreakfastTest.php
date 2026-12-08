@@ -133,6 +133,8 @@ class ExtraBreakfastTest extends TestCase
 
     public function test_extra_breakfast_is_not_discounted_by_a_promo_code(): void
     {
+        $this->markTestSkipped('Programme membre en veille (codes promo, bons) : à réactiver avec le programme.');
+
         $room = $this->makeRoom(breakfastPrice: 2000);
         \App\Models\Promotion::create([
             'accommodation_id' => $room->accommodation_id,

@@ -13,7 +13,7 @@ use Carbon\Carbon;
  * confirmation. Le libellé annoncé et le montant prélevé sortent du même calcul.
  *
  * Décisions Yeelen & Fleur de Lys du 2026-10-08 :
- * - « Paiement intégral » : 100 % en ligne, avec réduction (5 % par défaut).
+ * - « Paiement intégral » : 100 % du séjour en ligne, sans réduction.
  * - « Garantie de réservation » : montant défini par l'établissement — 1re nuit,
  *   pourcentage du séjour ou montant fixe — le solde se règle à l'établissement,
  *   à l'arrivée. Le terme est « Garantie », pas « Acompte ».
@@ -26,16 +26,11 @@ use Carbon\Carbon;
  * - politique stricte / non remboursable (cancellation_policy_hours = 0) ;
  * - l'établissement ne propose pas de garantie (deposit_required = false) ;
  * - la garantie paramétrée atteint ou dépasse le total du séjour.
- *
- * Point laissé ouvert par Yeelen & Fleur de Lys : garantie inférieure à la commission. Aucun
- * plancher n'est appliqué ici, pour que le montant annoncé soit exactement le
- * montant prélevé ; guaranteeCoversCommission() permet de repérer ces cas.
  */
 class PaymentOptionsService
 {
     public const LONG_STAY_NIGHTS = 7;
     public const HOURS_BEFORE_FULL_ONLY = 48;
-    public const DEFAULT_FULL_DISCOUNT_PERCENT = 5;
 
     public const TYPE_FIRST_NIGHT = 'first_night';
     public const TYPE_PERCENTAGE = 'percentage';
@@ -126,14 +121,6 @@ class PaymentOptionsService
         };
     }
 
-    /** La garantie couvre-t-elle la commission de la plateforme ? (point ouvert côté Yeelen & Fleur de Lys) */
-    public static function guaranteeCoversCommission(float $guaranteeAmount, float $totalPrice): bool
-    {
-        $rate = max(8.0, min(10.0, (float) Setting::get('commission_rate', 10.00)));
-
-        return $guaranteeAmount >= round($totalPrice * $rate / 100, 2);
-    }
-
     /**
      * Options de paiement d'une réservation existante.
      */
@@ -175,17 +162,10 @@ class PaymentOptionsService
         $nights = (int) $checkIn->diffInDays($checkOut);
         $hoursUntilCheckIn = now()->diffInHours($checkIn, false);
 
-        $discountPercent = (float) Setting::get('full_payment_discount_percent', self::DEFAULT_FULL_DISCOUNT_PERCENT);
-        $fullAmount = round($totalPrice * (1 - $discountPercent / 100));
-
         $full = [
             'label' => self::FULL_LABEL,
-            'amount' => $fullAmount,
-            'original_amount' => $totalPrice,
-            'discount_percent' => $discountPercent,
-            'description' => $discountPercent > 0
-                ? 'Payez la totalité maintenant et bénéficiez de ' . self::formatPercent($discountPercent) . ' % de réduction.'
-                : 'Payez la totalité maintenant.',
+            'amount' => round($totalPrice),
+            'description' => 'Payez la totalité du séjour maintenant : rien à régler à l\'arrivée.',
         ];
 
         $guaranteeAmount = self::guaranteeAmount($config, $totalPrice, $nights);
